@@ -8,11 +8,14 @@
 // Settings-card information architecture (phase two, single card, one column,
 // fixed section order):
 //   ① Overview    — read-only status strip + parse warnings (no actions);
-//   ② Sources     — a) DSH subscription resources (checkboxes →
-//                    enabledDshResources "providerId::modelId" +「应用勾选」
-//                    generating custom-profile drafts), b) self-built media
-//                    providers (id/protocol/baseURL/authEnv/models/modalities/
-//                    online → customProfiles, edit/delete/test);
+//   ② Sources     — provider CARDS (collapsible <details>, DSH model-settings
+//                    style): a) each DSH subscription provider card embeds its
+//                    own model checkboxes (enabledDshResources) + fetch/manual
+//                    add; b) each provider profile card (built-in preset or
+//                    custom) embeds an available-model checkbox list written
+//                    into customProfiles (built-ins as partial overrides that
+//                    preserve the preset's protocol fields), connection fields
+//                    and a protocol-extras JSON surface (multi-API combos);
 //   ③ Priority    — one global ordered list (up/down/top → providerOrder);
 //                   display order + per-modality DEFAULT only, never an
 //                   automatic fallback;
@@ -88,7 +91,7 @@ window.__ModuleLoader__.load({
 			'sources.customDesc': '新建 SynthMedia 专用 Profile（id、协议、baseURL、凭据环境变量名、模型 id、模态、在线开关）；写入 customProfiles。凭据只保存环境变量名。',
 			'badge.protocol': '协议✓', 'badge.noProtocol': '协议✗', 'badge.live': '实测✓', 'badge.noLive': '实测✗',
 			'badge.blocked': '已封锁', 'badge.offline': '离线', 'badge.online': '在线',
-			'badge.supported': '支持', 'badge.unsupported': '暂不支持', 'badge.default': '默认', 'badge.custom': 'custom',
+			'badge.supported': '支持', 'badge.unsupported': '暂不支持', 'badge.default': '默认', 'badge.custom': 'custom', 'badge.overridden': '已覆盖',
 			'import.apply': '应用勾选（生成 Profile 草稿）',
 			'import.authEnv': '凭据环境变量名',
 			'import.none': '（构建时未发现 DSH providers 数据；可在会话「媒体服务」页用 /synthmedia providers 查看实时清单）',
@@ -118,6 +121,7 @@ window.__ModuleLoader__.load({
 			'tool.notProbed': '未勾选（不探测）',
 			'custom.add': '添加', 'custom.update': '保存修改', 'custom.delete': '删除', 'custom.edit': '编辑',
 			'custom.confirmDelete': '确认删除？',
+			'custom.revert': '还原为内置默认',
 			'custom.deleted': '{id} 已从草稿移除，点「保存并生效」后提交。',
 			'custom.savedDraft': '{id} 已写入草稿，点「保存并生效」后提交。',
 			'custom.test': '测试连接', 'custom.testing': '测试中…',
@@ -129,6 +133,22 @@ window.__ModuleLoader__.load({
 			'custom.field.online': '在线（可发起真实调用）',
 			'custom.invalid': '表单校验失败：{msg}',
 			'custom.empty': '暂无自定义 Profile。',
+			'custom.field.extras': '协议扩展字段（JSON）',
+			'provider.models': '可用模型',
+			'provider.enabledCount': '已启用 {n}/{m}',
+			'provider.settings': '连接设置',
+			'provider.extrasHint': '协议扩展字段（JSON 对象）：paths / tts / extraBody / queryParams / headers / timeoutMs / pollIntervalMs / defaultDurationSeconds / syncEndpoint / submitEncoding / secondsAsString / cancelMethod —— 不同协议、多 API 组合在此按需扩展。认证类 header（Authorization / X-Api-Key / api-key 等）不接受静态值——凭据只能走 authEnv（环境变量名）+ authHeader。',
+			'provider.extrasInvalid': '扩展字段不是合法 JSON 对象：{msg}',
+			'provider.overrideNote': '内置 Profile：勾选/取消模型生成 partial 覆盖草稿（保留协议默认字段），点「保存并生效」提交。',
+			'provider.customNote': '自定义 Profile：勾选结果直接写入该 Profile 的模型列表。',
+			'prof.manualPlaceholder': '补充该 Provider 的模型 id',
+			// Legacy-shape migration notice: shown when a stored partial override
+			// still carries explicit connection fields (the pre-dirty-tracking
+			// write shape). Informational only — never auto-rewrites; the user
+			// decides per entry (revert → re-toggle, or keep it when the fields
+			// are intentional overrides).
+			'legacy.title': '检测到旧形态覆盖条目（{n} 个）',
+			'legacy.body': '以下 partial 覆盖显式携带了连接字段（baseUrl / protocol / online 等）：{ids}。这类字段会把构建时的取值固化进配置——若运维通过 backends[]/env 定制了 baseUrl 或协议演进，固化值会掩盖它。新版编辑器只在字段被实际修改时才写入（字段级 dirty-tracking），纯模型勾选保持稀疏。建议逐条评估：若连接字段不是有意定制，请对该 Provider 点「还原为内置默认」后重新勾选模型；若是有意定制（如自建网关地址），可保留。此提示不阻止使用，也不会自动改写配置。',
 			'advanced.outputDir': 'outputDir',
 			'advanced.dataDir': 'dataDir',
 			'advanced.providersPatchPath': 'providersPatchPath',
@@ -205,7 +225,7 @@ window.__ModuleLoader__.load({
 			'sources.customDesc': 'Create SynthMedia-specific profiles (id, protocol, baseURL, credential env-var name, model ids, modalities, online switch); writes customProfiles. Credentials are stored as env-var names only.',
 			'badge.protocol': 'proto✓', 'badge.noProtocol': 'proto✗', 'badge.live': 'live✓', 'badge.noLive': 'live✗',
 			'badge.blocked': 'blocked', 'badge.offline': 'offline', 'badge.online': 'online',
-			'badge.supported': 'supported', 'badge.unsupported': 'unsupported', 'badge.default': 'default', 'badge.custom': 'custom',
+			'badge.supported': 'supported', 'badge.unsupported': 'unsupported', 'badge.default': 'default', 'badge.custom': 'custom', 'badge.overridden': 'overridden',
 			'import.apply': 'Apply selection (generates profile drafts)',
 			'import.authEnv': 'Credential env var name',
 			'import.none': '(No DSH-provider snapshot baked at build time; use /synthmedia providers in the session tab for live data)',
@@ -235,6 +255,7 @@ window.__ModuleLoader__.load({
 			'tool.notProbed': 'unchecked (not probed)',
 			'custom.add': 'Add', 'custom.update': 'Save changes', 'custom.delete': 'Delete', 'custom.edit': 'Edit',
 			'custom.confirmDelete': 'Confirm delete?',
+			'custom.revert': 'Revert to built-in default',
 			'custom.deleted': '{id} removed from the draft; press「Save & apply」to commit.',
 			'custom.savedDraft': '{id} written to the draft; press「Save & apply」to commit.',
 			'custom.test': 'Test connection', 'custom.testing': 'Testing…',
@@ -246,6 +267,17 @@ window.__ModuleLoader__.load({
 			'custom.field.online': 'Online (real submissions allowed)',
 			'custom.invalid': 'Form invalid: {msg}',
 			'custom.empty': 'No custom profiles yet.',
+			'custom.field.extras': 'Protocol extension fields (JSON)',
+			'provider.models': 'Available models',
+			'provider.enabledCount': '{n}/{m} enabled',
+			'provider.settings': 'Connection settings',
+			'provider.extrasHint': 'Protocol extension fields (JSON object): paths / tts / extraBody / queryParams / headers / timeoutMs / pollIntervalMs / defaultDurationSeconds / syncEndpoint / submitEncoding / secondsAsString / cancelMethod — extend per protocol / multi-API combination here. Authentication headers (Authorization / X-Api-Key / api-key …) reject static values — credentials only via authEnv (env var NAME) + authHeader.',
+			'provider.extrasInvalid': 'Extension fields are not a valid JSON object: {msg}',
+			'provider.overrideNote': 'Built-in profile: toggling models drafts a partial override (protocol defaults preserved); commit with「Save & apply」.',
+			'provider.customNote': 'Custom profile: selections are written into this profile\'s model list directly.',
+			'prof.manualPlaceholder': 'Add a model id for this provider',
+			'legacy.title': 'Legacy-shape overrides detected ({n})',
+			'legacy.body': 'These partial overrides explicitly carry connection fields (baseUrl / protocol / online …): {ids}. Such fields freeze build-time values into the config — an operator baseUrl customized through backends[]/env, or a protocol evolution, would be masked. The new editor only writes fields the user actually modified (field-level dirty-tracking); pure model toggles stay sparse. Evaluate each: if the connection fields are not intentional, hit「Revert to built-in default」on that provider and re-toggle the models; if they are intentional (e.g. a self-hosted gateway), keep them. This notice never blocks usage and never rewrites the config automatically.',
 			'advanced.outputDir': 'outputDir',
 			'advanced.dataDir': 'dataDir',
 			'advanced.providersPatchPath': 'providersPatchPath',
@@ -433,6 +465,41 @@ window.__ModuleLoader__.load({
 			if (eco && SUPPORTED_ECO_KEYS[eco.key] !== undefined) return SUPPORTED_ECO_KEYS[eco.key];
 			if (p.protocol === 'minimax-video-compatible') return 'h3';
 			return 'other';
+		}
+
+		/**
+		 * Client mirror of the server-side mergeCustomBackends
+		 * (src/page/custom.ts): fold custom entries into the built-in presets
+		 * so every provider id appears EXACTLY ONCE in the effective profile
+		 * list — a PARTIAL entry shallow-merges onto the preset with the same
+		 * id (its own fields win; protocol-only preset fields like paths / tts /
+		 * authHeader survive), a FULL entry replaces the preset, and entries
+		 * without a matching preset append after the built-ins in stored order.
+		 * Without this fold a preset plus its partial override would render as
+		 * two cards and duplicate the priority list.
+		 */
+		function effectiveProfiles(builtins, customList) {
+			const out = [];
+			const mergedIndex = new Map();
+			for (const b of builtins) {
+				out.push({ ...b, __origin: 'builtin' });
+				mergedIndex.set(b.id, out.length - 1);
+			}
+			for (const c of customList) {
+				if (!c || typeof c.id !== 'string') continue;
+				const at = mergedIndex.get(c.id);
+				if (at !== undefined && c.partial === true) {
+					// Partial override: preset fields survive, override fields win.
+					out[at] = { ...out[at], ...c, __origin: 'builtin', __overridden: true };
+				} else if (at !== undefined) {
+					// Full entry replaces the preset at its position.
+					out[at] = { ...c, __origin: 'custom', __replaces: true };
+				} else {
+					mergedIndex.set(c.id, out.length);
+					out.push({ ...c, __origin: 'custom' });
+				}
+			}
+			return out;
 		}
 
 		// Import-panel media suggestions: DSH providers declare LLM chat models
@@ -655,11 +722,17 @@ window.__ModuleLoader__.load({
 			const resList = resParse.list;
 			const toolList = toolParse.list;
 
-			const profilesAll = [...builtins, ...custom.list];
+			// Effective profile list: partial overrides folded into their
+			// presets (server-merge mirror), so each id appears exactly once in
+			// cards / priority / ecosystem views.
+			const profilesAll = effectiveProfiles(builtins, custom.list);
 			const byId = {};
 			for (const p of profilesAll) byId[p.id] = p;
 			const orderList = orderParse.list;
-			const allIds = [...orderList, ...profilesAll.map((p) => p.id).filter((id) => byId[id] !== undefined && !orderList.includes(id))];
+			// Stale providerOrder entries (no matching profile) stay visible so
+			// the user can reorder/clean them; profilesAll is deduped by the
+			// fold above, so no id can appear twice.
+			const allIds = [...orderList, ...profilesAll.map((p) => p.id).filter((id) => !orderList.includes(id))];
 			// Default profile per modality, client mirror of resolveDefaultProfile:
 			// walk allIds, first profile serving the modality, not blocked, and
 			// in a SUPPORTED ecosystem ('other' never defaults).
@@ -781,23 +854,95 @@ window.__ModuleLoader__.load({
 			};
 
 			// ---- Sources b) self-built providers (draft writes) -------------------
+			// Protocol knobs: the editor's extras textarea accepts a JSON object
+			// whose keys are the whitelisted generic knobs (mirrors the server
+			// validation in src/page/custom.ts) — the extension surface for
+			// multi-protocol / multi-API combinations; nothing is hardcoded to a
+			// single protocol here.
+			const EXTRA_KNOBS = ['extraBody', 'queryParams', 'headers', 'timeoutMs', 'pollIntervalMs', 'defaultDurationSeconds', 'syncEndpoint', 'submitEncoding', 'secondsAsString', 'cancelMethod'];
+			const parseExtras = () => {
+				const raw = String(editor.extrasInput ?? '').trim();
+				if (raw === '') return {};
+				let parsed;
+				try { parsed = JSON.parse(raw); } catch (e) { setNote({ ok: false, text: t('provider.extrasInvalid', { msg: e.message }) }); return null; }
+				if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+					setNote({ ok: false, text: t('provider.extrasInvalid', { msg: 'not an object' }) });
+					return null;
+				}
+				const out = {};
+				for (const k of EXTRA_KNOBS) if (parsed[k] !== undefined) out[k] = parsed[k];
+				return out;
+			};
 			const submitEditor = (mode) => {
 				const d = editor;
 				if (!d) return;
+				const extras = parseExtras();
+				if (extras === null) return;
 				const models = String(d.modelsInput ?? (d.models ?? []).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
 				const modalities = String(d.modalitiesInput ?? (d.modalities ?? []).join(',')).split(',').map((s) => s.trim()).filter((s) => ['video', 'image', 'audio'].includes(s));
+				const hasAuthEnv = String(d.authEnv ?? '').trim() !== '';
+				// FIELD-LEVEL DIRTY-TRACKING (user-decided design): the editor
+				// prefill DISPLAYS the current effective values, but a save only
+				// persists the fields the user actually changed. An untouched
+				// connection field stays ABSENT from a partial override, so
+				//   - pristine presets: open-editor-then-save writes only
+				//     models/modalities — never freezes the build-time baseUrl /
+				//     protocol / online / authEnv snapshot over the operator's
+				//     backends[]/env customization, and
+				//   - already-overridden entries: explicit values the user set
+				//     earlier survive the round-trip (they re-prefill and stay
+				//     consistent), while still-absent fields stay absent.
+				// Full custom entries materialize standalone, so every field is
+				// written there regardless — the server schema requires them.
+				const baseline = (d.__baseline && typeof d.__baseline === 'object') ? d.__baseline : null;
+				const isPartialEntry = d.partial === true;
+				const norm = (v) => String(v ?? '').trim().replace(/\/+$/, '');
+				const curBaseUrl = norm(d.baseUrl);
+				const curAuthEnv = String(d.authEnv ?? '').trim();
+				const curOnline = d.online !== false;
+				const dirty = baseline === null || !isPartialEntry
+					? { protocol: true, baseUrl: true, authEnv: true, online: true }
+					: {
+						protocol: String(d.protocol ?? '') !== String(baseline.protocol ?? ''),
+						baseUrl: curBaseUrl !== norm(baseline.baseUrl),
+						authEnv: curAuthEnv !== String(baseline.authEnv ?? '').trim(),
+						online: curOnline !== (baseline.online !== false),
+					};
+				// Preserve explicit prior choices: if the STORED entry already
+				// carried the field, dropping it on an untouched save would
+				// silently revert the user's earlier explicit decision. The
+				// baseline prefill is identical to the stored value in that
+				// case, so "unchanged + previously explicit" keeps the field.
+				const storedEntry = custom.list.find((q) => q.id === String(d.id ?? '').trim().toLowerCase());
+				const keepStored = (key) => storedEntry && storedEntry[key] !== undefined;
+				const writeProtocol = !isPartialEntry || dirty.protocol || keepStored('protocol');
+				const writeBaseUrl = !isPartialEntry || dirty.baseUrl || keepStored('baseUrl');
+				const writeAuthEnv = hasAuthEnv && (!isPartialEntry || dirty.authEnv || keepStored('authEnv'));
+				const writeOnline = !isPartialEntry || dirty.online || keepStored('online');
 				const entry = {
 					id: String(d.id ?? '').trim().toLowerCase(),
-					protocol: d.protocol,
-					baseUrl: String(d.baseUrl ?? '').trim().replace(/\/+$/, ''),
-					...(String(d.authEnv ?? '').trim() !== '' ? { authEnv: String(d.authEnv).trim() } : {}),
-					authStyle: String(d.authEnv ?? '').trim() !== '' ? 'bearer' : 'none',
+					...(writeProtocol ? { protocol: d.protocol } : {}),
+					...(writeBaseUrl ? { baseUrl: curBaseUrl } : {}),
+					...(writeAuthEnv ? { authEnv: curAuthEnv } : {}),
+					// authStyle is NEVER written by the editor: it has no picker for
+					// it, and writing one would either pin a wrong default on a
+					// preset (bearer over Ark TTS raw) or duplicate what the
+					// server already derives for full entries (authEnv ⇒ bearer,
+					// otherwise none). Field-level merge semantics keep the
+					// preset's authStyle when the key is absent.
 					models,
 					modalities,
-					online: d.online !== false,
+					...(writeOnline ? { online: curOnline } : {}),
+					...(d.partial === true ? { partial: true } : {}),
+					...extras,
 				};
 				if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(entry.id)) { setNote({ ok: false, text: t('custom.invalid', { msg: 'id 必须是 [a-z0-9-] 短横线串' }) }); return; }
-				if (!/^https?:\/\//.test(entry.baseUrl)) { setNote({ ok: false, text: t('custom.invalid', { msg: 'Base URL 必须是 http(s)' }) }); return; }
+				// baseUrl validation: mandatory for FULL entries and for any
+				// partial that actually carries the field (dirty or preserved).
+				// A partial that omits baseUrl inherits the preset — no URL to
+				// validate on the client; the server merge validates the result.
+				if (writeBaseUrl && !/^https?:\/\//.test(entry.baseUrl)) { setNote({ ok: false, text: t('custom.invalid', { msg: 'Base URL 必须是 http(s)' }) }); return; }
+				if (!isPartialEntry && !writeBaseUrl) { setNote({ ok: false, text: t('custom.invalid', { msg: 'Base URL 必须是 http(s)' }) }); return; }
 				if (models.length === 0) { setNote({ ok: false, text: t('custom.invalid', { msg: '至少一个模型 id' }) }); return; }
 				if (modalities.length === 0) { setNote({ ok: false, text: t('custom.invalid', { msg: '至少一个模态' }) }); return; }
 				let list = custom.list.filter((p) => p.id !== entry.id);
@@ -817,6 +962,198 @@ window.__ModuleLoader__.load({
 				setTestState((prev) => ({ ...prev, [p.id]: { loading: true } }));
 				const ids = await fetchProviderModels(p.baseUrl ?? p.baseURL, '');
 				setTestState((prev) => ({ ...prev, [p.id]: ids === null ? { fail: true } : { ok: ids.length } }));
+			};
+
+			// ---- provider cards: collapsible cards with integrated model toggles ---
+			// Mirrors the DSH model settings page: every provider is one card
+			// (native <details> keeps the body in the tree for tests / find-in-page)
+			// and the「启用模型」checkboxes live INSIDE the card instead of a
+			// separate import block. Toggling a model writes through the same
+			// draft→save chain: a custom profile's model list directly, a built-in
+			// preset as a PARTIAL override (server-side mergeCustomBackends keeps
+			// the preset's protocol fields — paths/tts/authHeader — untouched).
+			const profManualKey = (id) => 'prof:' + id;
+			const availableModelsOf = (p) => {
+				const seen = new Set();
+				const out = [];
+				const push = (id) => {
+					const clean = String(id ?? '').trim();
+					if (clean === '' || seen.has(clean)) return;
+					seen.add(clean);
+					out.push(clean);
+				};
+				// The PRESET's original models stay in the available list even
+				// when a partial override dropped them — otherwise an unchecked
+				// preset model would vanish and could never be re-enabled.
+				const preset = builtins.find((b) => b.id === p.id);
+				if (preset) for (const m of preset.models ?? []) push(m);
+				for (const m of p.models ?? []) push(m);
+				const remote = remoteModels[p.id];
+				if (remote && Array.isArray(remote.ids)) for (const id of remote.ids) push(id);
+				for (const id of manualModels[profManualKey(p.id)] ?? []) push(id);
+				return out;
+			};
+			const toggleProfileModel = (p, modelId, on) => {
+				const cur = p.models ?? [];
+				const models = on ? [...new Set([...cur, modelId])] : cur.filter((m) => m !== modelId);
+				if (models.length === 0) {
+					setNote({ ok: false, text: t('custom.invalid', { msg: '至少保留一个启用模型' }) });
+					return;
+				}
+				// Modality bookkeeping: keep the profile's modalities and union in
+				// the modality each checked model implies (id-pattern classification;
+				// unknown ids add nothing). Never empty → server validation holds.
+				const modalityOf = (id) => { const e = ecosystemOfModel(id); return e ? e.modality : null; };
+				const modalities = [...new Set([
+					...(p.modalities ?? []),
+					...models.map(modalityOf).filter((m) => m !== null),
+				])];
+				const isCustom = custom.list.some((q) => q.id === p.id);
+				let entry;
+				if (isCustom) {
+					const base = custom.list.find((q) => q.id === p.id);
+					entry = { ...base, models, modalities };
+				} else {
+					// Built-in preset → SPARSE partial override: only the fields
+					// the toggle actually manages (model list + modalities).
+					// Connection fields (baseUrl / protocol / online / authEnv /
+					// authStyle) stay ABSENT on purpose — the server merge treats
+					// absence as "inherit the preset/operator value", so a pure
+					// model toggle can never clobber an operator-customized
+					// baseUrl with this build-time snapshot, nor freeze the
+					// preset's wire protocol. Explicit connection edits go
+					// through the editor below, never through a checkbox.
+					entry = {
+						id: p.id,
+						partial: true,
+						models,
+						modalities: modalities.length > 0 ? modalities : ['video'],
+					};
+				}
+				writeCustomList([...custom.list.filter((q) => q.id !== p.id), entry]);
+				setNote({ ok: true, text: t('custom.savedDraft', { id: p.id }) });
+			};
+			const pullProfileModels = (p) => void pullProvider({ id: p.id, baseURL: p.baseUrl ?? p.baseURL }, importToken);
+			/** One collapsible provider card: header badges + model checkboxes + settings. */
+			const profileCard = (p) => {
+				// Three display kinds: full custom entries ('custom'), built-in
+				// presets carrying a partial override ('overridden'), plain
+				// built-ins. A stored entry exists in the last two cases alike.
+				const isFullCustom = p.__origin === 'custom';
+				const isOverridden = p.__overridden === true;
+				const hasStoredEntry = custom.list.some((q) => q.id === p.id);
+				const enabled = p.models ?? [];
+				const available = availableModelsOf(p);
+				const st = testState[p.id];
+				const defaultHit = defaultIds.has(p.id);
+				const summary = jsx.jsxs('summary', { style: { ...styles.row, cursor: 'pointer' }, children: [
+					jsx.jsx('code', { style: styles.title, children: p.id }),
+					...(isFullCustom ? [tagBadge(t('badge.custom'), true)] : []),
+					...(isOverridden ? [tagBadge(t('badge.overridden'), true)] : []),
+					p.online !== false ? badge('online', true, t) : badge('online', false, t),
+					p.blockRealSubmit === true ? badge('blocked', false, t) : null,
+					badge('protocol', p.protocolVerified === true, t),
+					badge('live', p.liveVerified === true, t),
+					...(defaultHit ? [tagBadge(t('priority.default'), true)] : []),
+					jsx.jsx('span', { style: styles.desc, children: t('provider.enabledCount', { n: String(enabled.length), m: String(available.length) }) }),
+				] }, 'summary:' + p.id);
+				return jsx.jsxs('details', {
+					style: { ...styles.rowItem, flexDirection: 'column', alignItems: 'stretch', gap: 6 },
+					children: [
+						summary,
+						jsx.jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, marginLeft: 8 }, children: [
+							jsx.jsx('div', { style: styles.meta, children: [p.protocol, p.baseUrl ?? p.baseURL, p.authEnv ? 'authEnv=' + p.authEnv : '', 'modalities=[' + (p.modalities ?? []).join(', ') + ']'].filter(Boolean).join(' · ') }),
+							jsx.jsx('div', { style: styles.desc, children: isFullCustom ? t('provider.customNote') : t('provider.overrideNote') }),
+							// Integrated model list: enable/disable checkboxes persist
+							// into customProfiles on save; state derives from the stored
+							// config, so a reload restores the selections.
+							jsx.jsxs('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 }, children: [
+								jsx.jsx('div', { style: styles.desc, children: t('provider.models') }),
+								available.map((m) => {
+									const eco = ecosystemOfModel(m);
+									return jsx.jsxs('label', { style: styles.row, children: [
+										jsx.jsx('input', {
+											type: 'checkbox',
+											checked: enabled.includes(m),
+											onChange: (e) => toggleProfileModel(p, m, e.target.checked),
+										}),
+										jsx.jsx('code', { children: m }),
+										eco ? tagBadge(eco.tag, true) : tagBadge(enabled.includes(m) ? 'custom' : t('import.unsupported'), false),
+									] }, 'profmodel:' + p.id + ':' + m);
+								}),
+							] }),
+							jsx.jsxs('div', { style: styles.row, children: [
+								jsx.jsx('input', {
+									style: { ...styles.input, minWidth: 220 },
+									value: (manualModels['__input__' + profManualKey(p.id)] ?? ''),
+									placeholder: t('prof.manualPlaceholder'),
+									onChange: (e) => setManualModels({ ...manualModels, ['__input__' + profManualKey(p.id)]: e.target.value }),
+								}),
+								jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => addManual(profManualKey(p.id), manualModels['__input__' + profManualKey(p.id)]), children: t('import.manualAdd') }),
+								jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => pullProfileModels(p), children: t('import.fetch') }),
+							] }, 'profmanual:' + p.id),
+							jsx.jsxs('div', { style: styles.row, children: [
+								jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => {
+									const stored = custom.list.find((q) => q.id === p.id);
+									// Connection-field prefill: prefer the STORED entry's explicit
+									// values (a user choice made earlier) over the merged/preset
+									// display values. Dirty-tracking on save compares against this
+									// baseline, so an untouched prefill is NEVER frozen into the
+									// partial — critical for pristine presets whose merged values
+									// are build-time snapshots the operator may override elsewhere.
+									const initProtocol = (stored && stored.protocol !== undefined) ? stored.protocol : p.protocol;
+									const initBaseUrl = (stored && stored.baseUrl !== undefined) ? stored.baseUrl : (p.baseUrl ?? p.baseURL ?? '');
+									const initAuthEnv = (stored && stored.authEnv !== undefined) ? stored.authEnv : (p.authEnv ?? '');
+									const initOnline = (stored && typeof stored.online === 'boolean') ? stored.online : p.online !== false;
+									const initModelsInput = enabled.join(',');
+									const initModalitiesInput = (p.modalities ?? []).join(',');
+									const initExtrasInput = (() => {
+										if (!stored) return '';
+										const knobs = {};
+										for (const k of EXTRA_KNOBS) if (stored[k] !== undefined) knobs[k] = stored[k];
+										return Object.keys(knobs).length > 0 ? JSON.stringify(knobs, null, 2) : '';
+									})();
+									setEditor({
+										id: p.id,
+										protocol: initProtocol,
+										baseUrl: initBaseUrl,
+										authEnv: initAuthEnv,
+										modelsInput: initModelsInput,
+										modalitiesInput: initModalitiesInput,
+										online: initOnline,
+										// Editing a built-in (plain or already overridden) stays a
+										// PARTIAL override so the preset's protocol fields survive;
+										// only full custom entries materialize standalone.
+										partial: !isFullCustom,
+										__editing: true,
+										extrasInput: initExtrasInput,
+										// FIELD-LEVEL DIRTY-TRACKING baseline: a snapshot of every
+										// input's value at editor-open time. submitEditor diffs the
+										// final inputs against it — only user-modified connection
+										// fields are written into a partial override, so merely
+										// opening the editor and hitting save can never freeze the
+										// build-time baseUrl/protocol/online/authEnv into the patch.
+										__baseline: {
+											protocol: initProtocol,
+											baseUrl: initBaseUrl,
+											authEnv: initAuthEnv,
+											online: initOnline,
+											modelsInput: initModelsInput,
+											modalitiesInput: initModalitiesInput,
+											extrasInput: initExtrasInput,
+										},
+									});
+								}, children: t('custom.edit') }),
+								jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => void runConnectionTest(p), children: st && st.loading ? t('custom.testing') : t('custom.test') }),
+								st && st.ok !== undefined ? jsx.jsx('span', { style: styles.good, children: t('custom.testOk', { n: String(st.ok) }) }) : null,
+								st && st.fail ? jsx.jsx('span', { style: styles.note, children: t('custom.testFail') }) : null,
+								// Stored-entry removal: for a full custom profile this deletes
+								// it; for an overridden preset it reverts to the preset default.
+								hasStoredEntry ? jsx.jsx('button', { type: 'button', style: { ...styles.button, ...(confirmDelete === p.id ? { color: '#f85149', fontWeight: 600 } : { color: '#f85149' }) }, onClick: () => deleteCustom(p.id), children: confirmDelete === p.id ? t('custom.confirmDelete') : (isFullCustom ? t('custom.delete') : t('custom.revert')) }) : null,
+							] }, 'profactions:' + p.id),
+						] }),
+					],
+				}, 'profcard:' + p.id);
 			};
 
 			const editorField = (label, key, opts = {}) => jsx.jsxs('div', { style: styles.row, children: [
@@ -938,7 +1275,14 @@ window.__ModuleLoader__.load({
 										const suggestions = suggestionsFor(prov);
 										const remoteState = remoteModels[prov.id];
 										const unsupported = unsupportedFor(prov);
-										return jsx.jsxs('div', { style: { ...styles.section, marginLeft: 8 }, children: [
+										const enabledHere = resList.filter((k) => k.startsWith(prov.id + '::')).length;
+										return jsx.jsxs('details', { style: { ...styles.rowItem, flexDirection: 'column', alignItems: 'stretch', gap: 6 }, children: [
+											jsx.jsxs('summary', { style: { ...styles.row, cursor: 'pointer' }, children: [
+												jsx.jsx('code', { style: styles.title, children: prov.displayName ?? prov.id }),
+												jsx.jsx('span', { style: styles.meta, children: prov.baseURL ?? '' }),
+												jsx.jsx('span', { style: styles.desc, children: t('provider.enabledCount', { n: String(enabledHere), m: String(suggestions.length) }) }),
+											] }, 'summary:prov:' + prov.id),
+											jsx.jsxs('div', { style: { ...styles.section, marginLeft: 8 }, children: [
 											jsx.jsxs('div', { style: styles.desc, children: [
 												(prov.displayName ?? prov.id) + ' · ' + (prov.baseURL ?? ''),
 												remoteState && remoteState.loading !== true && remoteState.error === null && remoteState.ids.length > 0
@@ -984,9 +1328,9 @@ window.__ModuleLoader__.load({
 													children: t('import.manualAdd'),
 												}),
 											] }, 'manual:' + prov.id),
-										] }, prov.id);
-									}),
-									jsx.jsxs('div', { style: styles.row, children: [
+											] }),
+										] }, 'provcard:' + prov.id);
+									}),									jsx.jsxs('div', { style: styles.row, children: [
 										jsx.jsx('span', { style: styles.desc, children: t('import.authEnv') }),
 										jsx.jsx('input', { style: { ...styles.input, minWidth: 220 }, value: importAuthEnv, onChange: (e) => setImportAuthEnv(e.target.value), placeholder: DEFAULT_AUTH_ENV['volcengine-seedance'] + ' / ' + DEFAULT_AUTH_ENV['minimax-h3'] }),
 										jsx.jsx('button', { type: 'button', style: styles.button, disabled: (!ready && !canDirect) || saving, onClick: applyImport, children: t('import.apply') }),
@@ -996,6 +1340,29 @@ window.__ModuleLoader__.load({
 						jsx.jsxs('div', { style: styles.section, children: [
 							jsx.jsx('div', { style: styles.title, children: t('sources.custom') }),
 							jsx.jsx('div', { style: styles.desc, children: t('sources.customDesc') }),
+							// Legacy-shape migration notice (user-decided: DISPLAY-ONLY,
+							// never auto-rewrite, never one-click cleanup). A stored
+							// partial that explicitly carries connection fields
+							// (baseUrl/protocol/online) was written by the pre-dirty-
+							// tracking editor or by hand: those values freeze build-time
+							// facts into the config and can mask operator backends[]/env
+							// customization. The user evaluates each entry manually —
+							// the notice explains the risk and points at the existing
+							//「还原为内置默认」flow; usage is never blocked.
+							(() => {
+								const legacyIds = custom.list
+									.filter((e) => e && e.partial === true && typeof e.id === 'string'
+										&& (e.baseUrl !== undefined || e.baseURL !== undefined || e.protocol !== undefined || e.online !== undefined))
+									.map((e) => e.id);
+								if (legacyIds.length === 0) return null;
+								return jsx.jsxs('div', {
+									style: { ...styles.card, borderColor: '#d29922', background: 'rgba(210,153,34,0.08)', display: 'flex', flexDirection: 'column', gap: 4 },
+									children: [
+										jsx.jsx('div', { style: { ...styles.desc, fontWeight: 600, color: '#d29922' }, children: '⚠ ' + t('legacy.title', { n: String(legacyIds.length) }) }),
+										jsx.jsx('div', { style: styles.desc, children: t('legacy.body', { ids: legacyIds.join(', ') }) }),
+									],
+								}, 'legacy-notice');
+							})(),
 							editor === null
 								? jsx.jsx('button', { type: 'button', style: styles.button, disabled: (!ready && !canDirect), onClick: () => setEditor({ id: '', protocol: 'openai-video-compatible', baseUrl: '', authEnv: '', modelsInput: '', modalitiesInput: 'video', online: false }), children: t('custom.add') })
 								: jsx.jsxs('div', { style: { ...styles.card, borderStyle: 'dashed' }, children: [
@@ -1006,6 +1373,11 @@ window.__ModuleLoader__.load({
 									editorField(t('custom.field.models'), 'modelsInput'),
 									editorField(t('custom.field.modalities'), 'modalitiesInput'),
 									editorField(t('custom.field.online'), 'online', { bool: true }),
+								jsx.jsxs('div', { style: styles.row, key: 'extrasInput', children: [
+									jsx.jsx('span', { style: { ...styles.desc, minWidth: 130 }, children: t('custom.field.extras') }),
+									jsx.jsx('textarea', { style: { ...styles.input, minWidth: 260, minHeight: 60, fontFamily: 'ui-monospace, monospace' }, value: editor.extrasInput ?? '', placeholder: '{"extraBody":{},"timeoutMs":600000}', onChange: (e) => setEditor({ ...editor, extrasInput: e.target.value }) }),
+								] }),
+								jsx.jsx('div', { style: { ...styles.desc, minWidth: 130 }, children: t('provider.extrasHint') }),
 									jsx.jsxs('div', { style: styles.row, children: [
 										editor.__editing
 											? jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => submitEditor('update'), children: t('custom.update') })
@@ -1014,27 +1386,10 @@ window.__ModuleLoader__.load({
 										jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => setEditor(null), children: '×' }),
 									] }),
 								] }),
-							custom.list.length === 0 ? jsx.jsx('div', { style: styles.muted, children: t('custom.empty') }) : jsx.jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 }, children: custom.list.map((p) => {
-								const st = testState[p.id];
-								return Row({
-									k: 'custom:' + p.id,
-									name: jsx.jsxs('span', { style: styles.row, children: [
-										jsx.jsx('code', { children: p.id }),
-										tagBadge('custom', true),
-										p.online !== false ? badge('online', true, t) : badge('online', false, t),
-										p.blockRealSubmit === true ? badge('blocked', false, t) : null,
-									] }),
-									meta: [p.protocol, p.baseUrl, 'models=[' + (p.models ?? []).join(', ') + ']', 'modalities=[' + (p.modalities ?? []).join(', ') + ']', p.authEnv ? 'authEnv=' + p.authEnv : ''].filter(Boolean).join(' · '),
-									badges: [badge('protocol', p.protocolVerified === true, t), badge('live', p.liveVerified === true, t)],
-									actions: [
-										jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => void runConnectionTest(p), children: st && st.loading ? t('custom.testing') : t('custom.test') }),
-										st && st.ok !== undefined ? jsx.jsx('span', { style: styles.good, children: t('custom.testOk', { n: String(st.ok) }) }) : null,
-										st && st.fail ? jsx.jsx('span', { style: styles.note, children: t('custom.testFail') }) : null,
-										jsx.jsx('button', { type: 'button', style: styles.button, onClick: () => setEditor({ ...p, __editing: true, modelsInput: (p.models ?? []).join(','), modalitiesInput: (p.modalities ?? []).join(',') }), children: t('custom.edit') }),
-										jsx.jsx('button', { type: 'button', style: { ...styles.button, ...(confirmDelete === p.id ? { color: '#f85149', fontWeight: 600 } : { color: '#f85149' }) }, onClick: () => deleteCustom(p.id), children: confirmDelete === p.id ? t('custom.confirmDelete') : t('custom.delete') }),
-									],
-								});
-							}) }),
+							custom.list.length === 0 ? jsx.jsx('div', { style: styles.muted, children: t('custom.empty') }) : null,
+							// Every provider (built-in preset or custom) as one
+							// collapsible card with its model checkboxes integrated.
+							jsx.jsx('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 }, children: profilesAll.map((p) => profileCard(p)) }),
 						] }),
 					] }),
 				}),

@@ -29,6 +29,14 @@ export declare function classifyModel(modelId: string): {
  * map found (rows whose `config.providers` is an object of provider rows).
  * Malformed rows are skipped, never thrown: the import UI must keep working
  * when the patch carries unrelated entries.
+ *
+ * The host patch format uses non-standard `!!js` tags for values the loader
+ * evaluates at boot (e.g. `disabled: !!js process.platform === 'win32'`).
+ * The `yaml` package does not know that tag and emits a TAG_RESOLVE_FAILED
+ * warning per occurrence — pure noise for this read-only scan. The host
+ * itself (dsh-plugin-manager) resolves the same way we do here: the scalar
+ * text is kept verbatim, never evaluated. We only enumerate providers; the
+ * tagged values are irrelevant to this scan but must parse without warnings.
  */
 export declare function parseDshProviders(yamlText: string): DshProviderEntry[];
 /** Read the providers patch from disk (read-only, single configured path). */
