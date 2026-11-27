@@ -1,6 +1,6 @@
 {
   "name": "dsh-synthmedia",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SynthMedia: provider-agnostic media generation for DSH agents. Three decoupled layers (ProtocolAdapter / ProviderProfile / ModelCapability) with unified async jobs, host Jobs UI, artifacts and five agent tools. Protocols: volcengine-ark-compatible (Seedance/Seedream/Seed TTS), openai-video-compatible (zgci hub, vLLM-Omni/SGLang sidecar), videogen-task-api. Any compatible gateway is added by configuration only.",
   "type": "module",
   "main": "lib/index.js",
