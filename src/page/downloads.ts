@@ -19,6 +19,7 @@
  *    the configured downloads directory only.
  * @module
  */
+import { createHash } from 'node:crypto';
 import { createWriteStream, createReadStream, existsSync, statSync, renameSync, unlinkSync } from 'node:fs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -38,6 +39,13 @@ export interface DownloadEntry {
   readonly url: string;
   /** Advertised size in bytes when known (0/absent = unknown until headers). */
   readonly bytes?: number;
+  /**
+   * Expected SHA-256 of the completed file (lowercase hex). Verified once at
+   * completion: a mismatch keeps the bytes as `<id>.bin.part` (retry resumes
+   * or the operator deletes it) and marks the download failed — an unverified
+   * artifact never silently becomes the final file.
+   */
+  readonly sha256?: string;
   /** Free-form operator note (NOT a provenance claim). */
   readonly notes?: string;
 }
@@ -132,19 +140,70 @@ const H3_FILES: readonly string[] = [
   'vae/config.json',
 ];
 
+/**
+ * Qwen Image weight trio + the pinned sd-cli binary build for the local
+ * `sd-cli-image` sidecar (backend `local-qwen-image`). Sizes and SHA-256 are
+ * the MEASURED values from the 2026-12-16 end-to-end verification run
+ * (.bench-qwen-image/REPORT.md, HF LFS metadata cross-checked); the license
+ * is apache-2.0 (QuantStack/Qwen-Image-GGUF). The sd-cli asset is pinned to
+ * release master-1248-c48ce01, commit c48ce0100162b7ee95638844b5d21602b5f7f4fc
+ * — the exact build the verification ran on (macOS arm64; other platforms
+ * pick their asset from the same release page). The zip lands as
+ * `sd-cli.macos-arm64.zip.bin` and must be extracted manually once
+ * (`unzip` then point SYNTHMEDIA_SDCLI_BIN at the sd-cli inside — the binary
+ * needs its sibling libstable-diffusion.dylib).
+ */
+const QWEN_IMAGE_ENTRIES: readonly DownloadEntry[] = [
+  {
+    id: 'qwen-image.diffusion-q4km.gguf',
+    name: 'Qwen Image diffusion model (Q4_K_M GGUF)',
+    url: 'https://huggingface.co/QuantStack/Qwen-Image-GGUF/resolve/main/Qwen_Image-Q4_K_M.gguf',
+    bytes: 13_065_746_976,
+    sha256: '645473886d7dbb0103f84c563c798f7b0867293d919752d4d6be6a432b0bc988',
+    notes: 'Qwen Image 扩散模型（apache-2.0），sd-cli --diffusion-model。校验值 = 2026-12-16 实测 SHA256（与 HF LFS metadata 一致）。',
+  },
+  {
+    id: 'qwen-image.textenc-qwen25vl-q4km.gguf',
+    name: 'Qwen2.5-VL-7B-Instruct text encoder (Q4_K_M GGUF)',
+    url: 'https://huggingface.co/mradermacher/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf',
+    bytes: 4_683_072_512,
+    sha256: '0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94',
+    notes: 'Qwen Image 文本编码器，sd-cli --llm（注意：文生图不需要 mmproj/vision 权重；图像编辑是 follow-up）。',
+  },
+  {
+    id: 'qwen-image.vae.safetensors',
+    name: 'Qwen Image VAE (safetensors)',
+    url: 'https://huggingface.co/Comfy-Org/Qwen-Image/resolve/main/split_files/vae/qwen_image_vae.safetensors',
+    bytes: 253_806_246,
+    sha256: 'a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f',
+    notes: 'Qwen Image VAE，sd-cli --vae。VAE 解码约占单图耗时 17%。',
+  },
+  {
+    id: 'sd-cli.macos-arm64.zip',
+    name: 'stable-diffusion.cpp sd-cli binary (macOS arm64, pinned master-1248-c48ce01)',
+    url: 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1248-c48ce01/sd-master-c48ce01-bin-Darwin-macOS-26.7.3-arm64.zip',
+    bytes: 48_616_222,
+    sha256: '433e0b33288585e8db454cf8800b99713cc50ce34ced434c72a74e81e8070e55',
+    notes: 'pinned release master-1248-c48ce01（commit c48ce0100162b7ee95638844b5d21602b5f7f4fc，实测验证构建）。zip 下载后需手工解压一次：unzip <id>.bin -d <dir>，再把 SYNTHMEDIA_SDCLI_BIN 指到其中的 sd-cli（依赖同目录 libstable-diffusion.dylib）。其他平台从同一 release 页自取资产。',
+  },
+];
+
 /** Shipped default manifest: real official H3 urls (operator-editable). */
 export function defaultManifest(downloadsDir: string): DownloadManifest {
   return {
     downloadsDir,
-    entries: H3_FILES.map((rel) => {
-      const id = `minimax-h3.${rel.toLowerCase().replace(/[^a-z0-9._-]+/g, '-')}`.replace(/\.+$/, '');
-      return {
-        id,
-        name: `MiniMax H3: ${rel}`,
-        url: `${H3_HF_BASE}/${rel}`,
-        notes: `官方 HF 源；备选 ModelScope 镜像：${H3_MS_BASE}/${rel}。文件落在 <downloadsDir>/<id>.bin（开源发布仅含 H3-Base：FL2VA/Ref2VA 两个 checkpoint；H3-Context-IR 为托管预处理系统、H3-Regenerate-2K 尚未开源，均无独立权重可下载）。`,
-      };
-    }),
+    entries: [
+      ...H3_FILES.map((rel) => {
+        const id = `minimax-h3.${rel.toLowerCase().replace(/[^a-z0-9._-]+/g, '-')}`.replace(/\.+$/, '');
+        return {
+          id,
+          name: `MiniMax H3: ${rel}`,
+          url: `${H3_HF_BASE}/${rel}`,
+          notes: `官方 HF 源；备选 ModelScope 镜像：${H3_MS_BASE}/${rel}。文件落在 <downloadsDir>/<id>.bin（开源发布仅含 H3-Base：FL2VA/Ref2VA 两个 checkpoint；H3-Context-IR 为托管预处理系统、H3-Regenerate-2K 尚未开源，均无独立权重可下载）。`,
+        };
+      }),
+      ...QWEN_IMAGE_ENTRIES,
+    ],
   };
 }
 
@@ -168,6 +227,7 @@ export function validateManifest(raw: unknown, downloadsDir: string): DownloadMa
         url,
         ...(typeof rec['notes'] === 'string' ? { notes: rec['notes'] } : {}),
         ...(typeof rec['bytes'] === 'number' && rec['bytes'] > 0 ? { bytes: rec['bytes'] } : {}),
+        ...(typeof rec['sha256'] === 'string' && /^[0-9a-f]{64}$/.test(rec['sha256']) ? { sha256: rec['sha256'] } : {}),
       };
       entries.push(entry);
     }
@@ -542,6 +602,18 @@ export class DownloadManager {
       }
       out.end();
       await done;
+      if (entry.sha256) {
+        // One-shot integrity check at completion. A mismatch does NOT promote
+        // the bytes: they stay as .part (a retry may overwrite/resume, or the
+        // operator deletes them), never reaching the consumer path.
+        onProgress(written, record.totalBytes ?? resp.totalBytes);
+        const digest = await sha256File(partPath);
+        if (digest !== entry.sha256) {
+          throw new Error(
+            `download '${entry.id}': sha256 mismatch (got ${digest.slice(0, 16)}…, expected ${entry.sha256.slice(0, 16)}…) — bytes kept as .part, NOT promoted; investigate the mirror or delete the .part and retry`,
+          );
+        }
+      }
       renameSync(partPath, targetPath);
       record.status = 'completed';
       record.percent = 100;
@@ -593,6 +665,17 @@ export class DownloadManager {
     for (const [, s] of this.running) s.controller.abort();
     this.running.clear();
   }
+}
+
+/** Streamed SHA-256 of one file (hex) — large GGUFs never enter memory. */
+export function sha256File(path: string): Promise<string> {
+  return new Promise((res, rej) => {
+    const hash = createHash('sha256');
+    const stream = createReadStream(path);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', rej);
+    stream.on('end', () => res(hash.digest('hex')));
+  });
 }
 
 /** Read a text file if present; otherwise undefined (never throws). */

@@ -65,6 +65,21 @@ export declare const PROTOCOL_GOOGLE_GENMEDIA: ProtocolKind;
  * → `{created, data:[{b64_json|url}]}`; GPT image models return `b64_json`).
  */
 export declare const PROTOCOL_OPENAI_IMAGES: ProtocolKind;
+/**
+ * Protocol id for the OpenAI Audio Speech surface (`POST /v1/audio/speech`
+ * → raw audio bytes, synchronous). Used by the CosyVoice gateway (`cosy-voice`).
+ */
+export declare const PROTOCOL_OPENAI_AUDIO_SPEECH: ProtocolKind;
+/**
+ * Protocol id for the LOCAL stable-diffusion.cpp (`sd-cli`) image-generation
+ * sidecar. Unlike every other protocol this is not a wire protocol at all:
+ * the adapter spawns the `sd-cli` binary as a child process (`img_gen` mode),
+ * parses its progress output and collects the rendered PNG from disk. No
+ * network service, no credentials — the ProviderProfile carries binary and
+ * GGUF weight paths instead of a baseUrl. Wire-shape confirmation maps onto
+ * "the argv template was verified end-to-end against the real binary".
+ */
+export declare const PROTOCOL_SD_CLI_IMAGE: ProtocolKind;
 /** All protocol ids this plugin understands. */
 export declare const PROTOCOLS: readonly ProtocolKind[];
 /** Legacy `kind` spellings accepted from configuration (never required). */

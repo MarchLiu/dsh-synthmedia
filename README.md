@@ -29,6 +29,7 @@ outcome). Five agent tools are exposed:
 | `dashscope-wan-compatible` | `backends/dashscope.ts` | Aliyun Model Studio (百炼/DashScope) async task surface, shared by wan2.x **video** and wanx2.1 **image**: submit (`POST /api/v1/services/aigc/video-generation/video-synthesis` / `.../text2image/image-synthesis`) with the mandatory `X-DashScope-Async: enable` header → generic task query `GET /api/v1/tasks/{task_id}` (`output.task_status` PENDING/RUNNING/SUCCEEDED/FAILED/CANCELED/UNKNOWN; artifacts under `output.video_url` / `output.results[].url`) → cancel `POST /api/v1/tasks/{task_id}/cancel` (PENDING only). Docs: [wan t2v](https://help.aliyun.com/zh/model-studio/legacy-wan-text-to-video-api-reference), [wanx t2i V2](https://help.aliyun.com/zh/model-studio/text-to-image-v2-api-reference), [async task mgmt](https://help.aliyun.com/zh/model-studio/manage-asynchronous-tasks) | `dashscope-wan-video`, `dashscope-wanx-image` |
 | `google-genmedia-compatible` | `backends/gemini.ts` | Google GenAI media on `generativelanguage.googleapis.com`, `x-goog-api-key` auth: Imagen `POST /v1beta/models/{model}:predict` (sync, `predictions[].bytesBase64Encoded`) and Veo `POST /v1beta/models/{model}:predictLongRunning` → LRO operation polled at `GET /v1beta/{operation-name}` until `done` (`response.generateVideoResponse.generatedSamples[].video.uri`, or `error` / `raiMediaFilteredReasons`), cancel `POST ...:cancel`. Docs: [Imagen](https://ai.google.dev/gemini-api/docs/imagen), [Veo](https://ai.google.dev/gemini-api/docs/video) | `gemini-imagen`, `gemini-veo` |
 | `openai-images-compatible` | `backends/openai-images.ts` | OpenAI synchronous images API: `POST /v1/images/generations` → `{created, data:[{b64_json\|url}]}`; GPT image models return `b64_json` by default and do not accept `response_format`. Docs: [guide](https://developers.openai.com/api/docs/guides/image-generation), [reference](https://developers.openai.com/api/reference/resources/images/methods/generate) | `openai-images` |
+| `sd-cli-image` | `backends/sd-cli-image.ts` | **No wire protocol — a process adapter.** Spawns the local `sd-cli` binary ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)) in its default `img_gen` mode, one child per job: `--diffusion-model/--llm/--vae` weights, `-p/-n/--cfg-scale/--sampling-method/--flow-shift/--steps/-H/-W/-s/-o` argv, progress parsed from the carriage-return step bar, output PNG collected from the per-run spool dir (`state.json` lets terminal jobs settle after a host restart). No network, no credentials; setup failures (missing binary/weights) are `E_OFFLINE_UNAVAILABLE` with download-manifest guidance | `local-qwen-image` |
 
 Legacy `kind` spellings (`ark`, `task-api`, `openai-compatible`) are accepted and
 normalised; an unknown protocol is a hard `E_CONFIG` error, never a silent guess.
@@ -60,6 +61,7 @@ is forwarded to a cloud profile.
 | `imagen-4.0-generate-001` / `-fast-` | image | Gemini `:predict`, sync base64, sizes `1024x1024`/`1024x1408`/`1408x1024` |
 | `veo-3.1-generate-preview` / `-fast-` | video | Gemini `:predictLongRunning`, 8 s clips with audio, 720p/1080p, LRO operation polling |
 | `gpt-image-1` / `gpt-image-1-mini` | image | OpenAI images API, sync `b64_json`, sizes `1024x1024`/`1024x1536`/`1536x1024`/`auto` |
+| `qwen-image` | image | local sd-cli (offline): reference size `1024x1024` png; arbitrary 8-aligned sizes clamped to [256, 2048]/side accepted — latency is minutes-scale, see the sd-cli section |
 
 (The former `sora-2` / `sora-2-pro` video presets were removed: the official
 OpenAI Sora Videos API was shut down on 2026-09-24.)
@@ -257,6 +259,7 @@ and `create()` throws `E_PROTOCOL_UNVERIFIED` **before any network I/O**.
 | `minimax-relay` | `minimax-video-compatible` | `MiniMax-H3` (+ …) | video | online | A third-party relay that may speak the same shape. Its base URL, paths and model ids are unconfirmed placeholders, so `protocolVerified: false` + `blockRealSubmit: true`; real submission is refused until an operator verifies it and flips the flag. |
 | `local-h3-sidecar` | `openai-video-compatible` | env model (default `minimax-h3`) | video | **offline** | Official shape: [vLLM-Omni videos API](https://github.com/vllm-project/vllm-omni/blob/main/docs/serving/videos_api.md) + [SGLang MiniMax-H3 cookbook](https://docs.sglang.io/cookbook/diffusion/MiniMax/MiniMax-H3): multipart `POST /v1/videos`, `GET /v1/videos/{id}`, `GET /v1/videos/{id}/content`, `DELETE` cancels, optional `POST /v1/videos/sync`. Mock-tested only. |
 | `local-h3` | `videogen-task-api` | `minimax-h3` | video | **offline** | Intranet videogen async API (PhotoStory `utils/videogen.py`); needs a deployed instance. Mock-tested only. |
+| `local-qwen-image` | `sd-cli-image` | `qwen-image` | image | **offline** | **Live-verified end-to-end 2026-12-17** on Apple M3 Max/128 GiB with sd release master-1248-c48ce01 (commit `c48ce0100162b7ee95638844b5d21602b5f7f4fc`, Metal): full JobManager pipeline (submit → step-bar progress → PNG artifact) with the exact argv template this profile generates. Measured cost: **≈423 s per 1024²/20-step image, peak RSS ≈15.5 GiB** — offline/privacy/async-batch use only, never an interactive default. |
 | `bza-seedance` | `volcengine-ark-compatible` | 4 Seedance presets | video | online | **Live-validated 2026-11-17** (task `cgt-c-20261117152106-dtbms`, doubao-seedance-2.5, 720p/16:9/5s, end-to-end 2m41s, 5,155,070 B) ⇒ `protocolVerified: true`, `liveVerified: true`. Validated via direct wire submit; plugin-side real submission pending re-proof after host reload. |
 | `bza-seedream` | `volcengine-ark-compatible` | 2 Seedream presets | image | online | **Live-validated 2026-11-17** (doubao-seedream-5.0-pro, HTTP 200, 2496×1664 JPEG, 16,224 tokens) ⇒ `protocolVerified: true`, `liveVerified: true`. |
 | `bza-seed-tts` | `volcengine-ark-compatible` | `doubao-seed-tts-2.0` | audio | online | Route probe 2026-11-17 (see [probe notes](<docs/bza-seed-tts-probe-notes.md>)): official host `openspeech.bytedance.com` plan-TTS streaming route **exists** (401 structured error — gateway-scoped plan key rejected; Bearer not accepted, requires `X-Api-Key` + `X-Api-Resource-Id`), while the bza gateway returns 404 on all 7 probed paths (`server: uvicorn`). Plugin side would need a **new streaming adapter** (official plan TTS is HTTP chunked / WebSocket, not submit→query — path/baseUrl reuse is not viable). Remains locked: `protocolVerified: false`, `blockRealSubmit: true`. 产品决定（2026-11-17）：Seed TTS 暂不实现，保持 `protocolVerified:false` / `blockRealSubmit:true`（未验证状态），待 bza 就托管与密钥归属给出答复后再评估。 |
@@ -323,6 +326,66 @@ Operational notes for the official API:
   local download time (see *Guarantees* below).
 - A real direct call requires the operator to provide `MINIMAX_API_KEY` (name
   only is stored in config). No MiniMax call was made by this build.
+
+### Local image generation: Qwen Image via sd-cli (`local-qwen-image`)
+
+The `sd-cli-image` protocol is the plugin's first **process adapter**: instead
+of an HTTP service it spawns the stable-diffusion.cpp `sd-cli` binary as a
+child process (default `img_gen` mode) and maps the job lifecycle onto it —
+`create` spawns, `poll` parses the `| 7/20 - 16.04s/it` step bar plus the
+`sample completed` / `vae_decode completed` phase markers, `fetch` reads the
+rendered PNG, `cancel` sends SIGTERM (SIGKILL after a 5 s grace). Every run
+writes `output.png` + `sd-cli.log` + `state.json` under the spool directory
+(default `<dataDir>/sd-cli/<run-id>/`), so a terminal job still settles
+honestly after a plugin/host restart instead of hanging.
+
+**Measured facts** (Apple M3 Max / 128 GiB, sd `master-1248-c48ce01`, Metal,
+2026-12-16 — full report in `.bench-qwen-image/REPORT.md` on the dev machine,
+not shipped):
+
+- 1024×1024 / 20 steps ≈ **423 s per image** (sampling 82% + VAE decode 17%;
+  loading/compile is only ~6 s, so a persistent service would save 1–2%).
+- Peak RSS ≈ **15.5 GiB** (Q4_K_M trio, no offload). Plan for ≥24 GiB free.
+- **`--offload-to-cpu` is a pessimisation on Apple Silicon unified memory**
+  (+24 s and +9.3 GiB RSS in measurement) and stays OFF by default; enable it
+  only on small-RAM machines via `sdcli.offloadToCpu` or
+  `SYNTHMEDIA_SDCLI_OFFLOAD_TO_CPU=1`.
+- cloud Seedream needs ~5–15 s for the same job: this path is **28–84× slower**.
+  Use it for offline / privacy / asynchronous batch generation — never as the
+  interactive default image backend (the ecosystem gate accordingly reports it
+  as `other`/unsupported for default routing; explicit `backend` ids always work).
+
+Setup:
+
+```bash
+# 1. weights (18 GB total) — entries are in the default downloads manifest
+#    with measured sizes + sha256 (verified at completion, mismatch never promotes):
+/synthmedia dl start qwen-image.diffusion-q4km.gguf      # 13.07 GB diffusion
+/synthmedia dl start qwen-image.textenc-qwen25vl-q4km.gguf # 4.68 GB text encoder
+/synthmedia dl start qwen-image.vae.safetensors          # 254 MB VAE
+#    → they land exactly where the profile looks for them:
+#    <dataDir>/downloads/qwen-image.*.bin  (already-downloaded files are
+#    reused as-is — point the env overrides at them and nothing re-downloads)
+
+# 2. the binary (pinned verified build; macOS arm64 asset is in the manifest too):
+/synthmedia dl start sd-cli.macos-arm64.zip
+unzip synthmedia-data/downloads/sd-cli.macos-arm64.zip.bin -d synthmedia-data/sd-dist
+export SYNTHMEDIA_SDCLI_BIN=$PWD/synthmedia-data/sd-dist/sd-cli
+#    other platforms: pick the asset of the same release
+#    https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1248-c48ce01
+#    — or use any sd-cli already on PATH (default resolution is a bare `sd-cli`).
+
+# 3. generate (explicit backend id; ~7 min per 1024² image):
+#    synthmedia_generate backend=local-qwen-image model=qwen-image modality=image \
+#      prompt="a cat sitting on a windowsill" size=1024x1024
+```
+
+Per-call overrides ride in `options`: `steps`, `cfgScale`, `flowShift`,
+`samplingMethod`; `size` accepts arbitrary `WxH` clamped to 8-aligned
+[256, 2048] per side; `seed` maps to `-s`; `negativePrompt` maps to `-n`.
+Image **editing** (`-r` reference images, Qwen-Image-Edit) is a deliberate
+follow-up: it needs the edit-specific diffusion weights plus the mmproj vision
+tower, neither of which is in the current manifest.
 
 ### Offline H3 runtime support matrix (OS / GPU)
 
@@ -539,6 +602,12 @@ Probes: `os.cpus/totalmem/arch/platform`、目标目录 `fs.statfs`、darwin
   设置表单改 `dataDir`）。注意：每个条目下载为平铺的 `<id>.bin` 文件，文件名
   不保留仓库子目录结构；如需完整 diffusers 目录布局，建议直接用
   `huggingface-cli download MiniMaxAI/MiniMax-H3`，本清单适合单文件补拉。
+  清单同时附带 **Qwen Image 三件套**（`qwen-image.diffusion-q4km.gguf` /
+  `qwen-image.textenc-qwen25vl-q4km.gguf` / `qwen-image.vae.safetensors`，
+  apache-2.0，本地 sd-cli 文生图用，落盘文件名正好等于 `local-qwen-image`
+  profile 的默认权重路径）与 pinned 的 `sd-cli.macos-arm64.zip` 二进制资产
+  （release master-1248-c48ce01）。这三个权重条目带实测 `sha256`：下载完成后
+  自动校验，**校验不符绝不改名晋级**（字节留在 .part，删除后重试或换镜像）。
 - 断点续传：字节先落 `<id>.bin.part`；重启任务时若存在合法 .part 则发
   `Range: bytes=<size>-` 续传（服务器不支持 Range 时自动从头）；完成后原子
   rename 为 `<id>.bin`；取消/失败保留 .part。HF/ModelScope 的 resolve URL 均
@@ -547,8 +616,8 @@ Probes: `os.cpus/totalmem/arch/platform`、目标目录 `fs.statfs`、darwin
 - 后台与取消：复用 `ctx.jobs`（宿主 JobRegistry，kind
   `synthmedia-download`），进度（百分比/速度/剩余）经 `updateProgress` 进入
   宿主 Jobs UI； Jobs UI 的取消与配置页取消同一 AbortController。
-- MVP 仅面向 H3 生态；清单条目 schema 校验（id 必须 `[a-z0-9][a-z0-9._-]*`），
-  非法条目被丢弃。
+- 清单覆盖 H3 生态与 Qwen Image 本地图像生成三件套；清单条目 schema 校验
+  （id 必须 `[a-z0-9][a-z0-9._-]*`），非法条目被丢弃。
 
 ## Environment variables (names only — values are never read into config/logs)
 
@@ -586,6 +655,10 @@ Probes: `os.cpus/totalmem/arch/platform`、目标目录 `fs.statfs`、darwin
 | `SYNTHMEDIA_LOCAL_H3_BASE_URL` | videogen base URL (default `http://127.0.0.1:8791`) |
 | `SYNTHMEDIA_LOCAL_H3_SIDECAR_BASE_URL` | videos-API sidecar URL (default `http://127.0.0.1:8000`) |
 | `SYNTHMEDIA_LOCAL_H3_SIDECAR_MODEL` | model id exposed by the sidecar |
+| `SYNTHMEDIA_SDCLI_BIN` | sd-cli binary path or bare command name (default: `sd-cli` via PATH) |
+| `SYNTHMEDIA_SDCLI_DIFFUSION_MODEL` / `_LLM` / `_VAE` | weight path overrides for the local Qwen Image profile (defaults: `<dataDir>/downloads/qwen-image.*.bin`, the download-manifest targets) |
+| `SYNTHMEDIA_SDCLI_SPOOL_DIR` | spool root for sd-cli runs (default `<dataDir>/sd-cli`) |
+| `SYNTHMEDIA_SDCLI_OFFLOAD_TO_CPU` | `1` → pass `--offload-to-cpu` (default off — measured pessimisation on Apple Silicon unified memory) |
 | `SYNTHMEDIA_SIDECAR_SYNC` | `1` → use synchronous `/v1/videos/sync` |
 | `SYNTHMEDIA_OUTPUT_DIR` | artifact root (default `synthmedia-output`, git-ignored) |
 | `SYNTHMEDIA_ZGCI_LEDGER` / `SYNTHMEDIA_ZGCI_OUT_DIR` | validation-script ledger and artifact paths (defaults under the output root; used to test the guard with throwaway fixtures) |

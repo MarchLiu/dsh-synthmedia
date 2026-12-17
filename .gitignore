@@ -12,3 +12,5 @@ h3-job/
 h3-boat/
 outputs/
 designs/
+.bench-qwen-image/
+.tmp/

@@ -1,24 +1,3 @@
-/**
- * Offline H3 model-file download manager for the config page.
- *
- * Design (documented in README「离线模型下载」):
- *  - The download LIST lives in a user-editable manifest at
- *    `<dataDir>/downloads.json`. The shipped default lists the real, official
- *    MiniMax H3 files on Hugging Face (MiniMaxAI/MiniMax-H3) — every url is a
- *    plain https resolve URL the operator can swap (e.g. for the ModelScope
- *    mirror) before starting.
- *  - Each download is one background task: in-memory record + registration
- *    with the host Jobs registry (kind `synthmedia-download`) so progress and
- *    cancel also appear in the host Jobs UI — the same structural contract
- *    src/jobs.ts uses.
- *  - Resume: bytes land in `<downloadsDir>/<id>.part`; on (re)start a valid
- *    partial file is continued with an HTTP Range request; on completion the
- *    file is renamed to the final name atomically.
- *  - No path input ever comes from the network or the UI: target paths are
- *    derived from the manifest id (validated `[a-z0-9][a-z0-9._-]*`) inside
- *    the configured downloads directory only.
- * @module
- */
 import { createReadStream, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HostJobRegistry } from '../jobs.js';
@@ -30,6 +9,13 @@ export interface DownloadEntry {
     readonly url: string;
     /** Advertised size in bytes when known (0/absent = unknown until headers). */
     readonly bytes?: number;
+    /**
+     * Expected SHA-256 of the completed file (lowercase hex). Verified once at
+     * completion: a mismatch keeps the bytes as `<id>.bin.part` (retry resumes
+     * or the operator deletes it) and marks the download failed — an unverified
+     * artifact never silently becomes the final file.
+     */
+    readonly sha256?: string;
     /** Free-form operator note (NOT a provenance claim). */
     readonly notes?: string;
 }
@@ -129,6 +115,8 @@ export declare class DownloadManager {
     /** Abort everything (dispose). */
     dispose(): void;
 }
+/** Streamed SHA-256 of one file (hex) — large GGUFs never enter memory. */
+export declare function sha256File(path: string): Promise<string>;
 /** Read a text file if present; otherwise undefined (never throws). */
 export declare function readOptionalText(path: string): Promise<string | undefined>;
 export { join as joinPath, unlinkSync, createReadStream };

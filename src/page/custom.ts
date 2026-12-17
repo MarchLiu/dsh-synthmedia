@@ -252,8 +252,8 @@ function validateOne(item: unknown, index: number): CustomProfileInput | string 
     if (rt['sampleRate'] !== undefined && (typeof rt['sampleRate'] !== 'number' || !Number.isFinite(rt['sampleRate']))) {
       return `条目 '${id}'：tts.sampleRate 必须是数字`;
     }
-    if (rt['format'] !== undefined && rt['format'] !== '' && !['mp3', 'pcm', 'ogg_opus'].includes(rt['format'] as string)) {
-      return `条目 '${id}'：tts.format 必须是 mp3 / pcm / ogg_opus`;
+    if (rt['format'] !== undefined && rt['format'] !== '' && !['mp3', 'pcm', 'ogg_opus', 'wav'].includes(rt['format'] as string)) {
+      return `条目 '${id}'：tts.format 必须是 mp3 / pcm / ogg_opus / wav`;
     }
     tts = {
       speaker: rt['speaker'],
@@ -421,6 +421,8 @@ export function backendOf(p: CustomProfileInput): BackendConfig {
     'minimax-video-compatible': { submit: '/v2/video_generation', status: '/v2/query/video_generation/{id}', cancel: '/v2/video_generation/{id}' },
     'volcengine-ark-compatible': { submit: '/contents/generations/tasks', status: '/contents/generations/tasks/{id}', cancel: '/contents/generations/tasks/{id}' },
     'openai-chat-compatible': { submit: '/chat/completions', status: '' },
+    'openai-audio-speech-compatible': { submit: '/v1/audio/speech', status: '/v1/audio/speech' },
+    'openai-images-compatible': { submit: '/v1/images/generations', status: '/v1/images/generations' },
   } as unknown as Record<string, { submit: string; status: string; content?: string; cancel?: string }>;
   return {
     id: p.id,
@@ -440,7 +442,7 @@ export function backendOf(p: CustomProfileInput): BackendConfig {
           tts: {
             speaker: p.tts.speaker,
             uid: p.tts.uid,
-            format: p.tts.format as 'mp3' | 'pcm' | 'ogg_opus' | undefined,
+            format: p.tts.format as 'mp3' | 'pcm' | 'ogg_opus' | 'wav' | undefined,
             sampleRate: p.tts.sampleRate,
             resourceId: p.tts.resourceId,
           },

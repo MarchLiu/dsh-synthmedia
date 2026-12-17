@@ -66,6 +66,21 @@ export const PROTOCOL_GOOGLE_GENMEDIA: ProtocolKind = 'google-genmedia-compatibl
  * → `{created, data:[{b64_json|url}]}`; GPT image models return `b64_json`).
  */
 export const PROTOCOL_OPENAI_IMAGES: ProtocolKind = 'openai-images-compatible';
+/**
+ * Protocol id for the OpenAI Audio Speech surface (`POST /v1/audio/speech`
+ * → raw audio bytes, synchronous). Used by the CosyVoice gateway (`cosy-voice`).
+ */
+export const PROTOCOL_OPENAI_AUDIO_SPEECH: ProtocolKind = 'openai-audio-speech-compatible';
+/**
+ * Protocol id for the LOCAL stable-diffusion.cpp (`sd-cli`) image-generation
+ * sidecar. Unlike every other protocol this is not a wire protocol at all:
+ * the adapter spawns the `sd-cli` binary as a child process (`img_gen` mode),
+ * parses its progress output and collects the rendered PNG from disk. No
+ * network service, no credentials — the ProviderProfile carries binary and
+ * GGUF weight paths instead of a baseUrl. Wire-shape confirmation maps onto
+ * "the argv template was verified end-to-end against the real binary".
+ */
+export const PROTOCOL_SD_CLI_IMAGE: ProtocolKind = 'sd-cli-image';
 
 /** All protocol ids this plugin understands. */
 export const PROTOCOLS: readonly ProtocolKind[] = [
@@ -77,6 +92,8 @@ export const PROTOCOLS: readonly ProtocolKind[] = [
   PROTOCOL_DASHSCOPE_WAN,
   PROTOCOL_GOOGLE_GENMEDIA,
   PROTOCOL_OPENAI_IMAGES,
+  PROTOCOL_OPENAI_AUDIO_SPEECH,
+  PROTOCOL_SD_CLI_IMAGE,
 ];
 
 /** Legacy `kind` spellings accepted from configuration (never required). */
@@ -306,6 +323,34 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     sizes: ['1024x1024', '1024x1536', '1536x1024', 'auto'],
     formats: ['png', 'jpeg', 'webp'],
     notes: 'gpt-image-1-mini: cost-optimised sync image generation.',
+  },
+
+  // ---- OpenAI Audio Speech (text-to-speech). CosyVoice3 via the bza hub:
+  // POST /v1/audio/speech {model, input, voice?, response_format?} → wav
+  // 24 kHz mono (docs fetched 2026-12-16).
+  'cosy-voice': {
+    id: 'cosy-voice',
+    protocol: PROTOCOL_OPENAI_AUDIO_SPEECH,
+    modality: 'audio',
+    formats: ['wav'],
+    notes: 'CosyVoice3 TTS (OpenAI audio/speech shape): wav 24 kHz mono; voice ids are provider-specific.',
+  },
+
+  // ---- stable-diffusion.cpp local image generation. Qwen Image (Q4_K_M
+  // GGUF, apache-2.0, QuantStack/Qwen-Image-GGUF) runs in sd-cli `img_gen`
+  // mode with the Qwen2.5-VL text encoder and the qwen_image VAE. Measured on
+  // Apple M3 Max/128 GiB (sd master-1248-c48ce01, Metal): 1024x1024/20 steps
+  // ≈ 423 s per image, peak RSS ≈ 15.5 GiB. The capability list carries the
+  // verified reference size; the adapter accepts arbitrary 8-aligned sizes
+  // clamped to [256, 2048] per side — but latency scales super-linearly, so
+  // anything beyond 1024 is a batch-mode decision, never an interactive one.
+  'qwen-image': {
+    id: 'qwen-image',
+    protocol: PROTOCOL_SD_CLI_IMAGE,
+    modality: 'image',
+    sizes: ['1024x1024'],
+    formats: ['png'],
+    notes: 'Qwen Image Q4_K_M via local sd-cli (stable-diffusion.cpp): minutes per image (≈7 min @1024²/20 steps on M3 Max), offline/privacy/async-batch use only — never an interactive default.',
   },
 };
 

@@ -19,6 +19,8 @@ import { createMinimaxBackend } from './minimax.js';
 import { createDashScopeBackend } from './dashscope.js';
 import { createGeminiBackend } from './gemini.js';
 import { createOpenAIImagesBackend } from './openai-images.js';
+import { createOpenAIAudioSpeechBackend } from './openai-audio-speech.js';
+import { createSdCliImageBackend } from './sd-cli-image.js';
 
 export function createBackend(cfg: BackendConfig, resolve: CredentialResolver = envCredentialResolver): GenerationBackend {
   let backend: GenerationBackend;
@@ -44,6 +46,15 @@ export function createBackend(cfg: BackendConfig, resolve: CredentialResolver = 
       break;
     case 'openai-images-compatible':
       backend = createOpenAIImagesBackend(cfg, resolve);
+      break;
+    case 'openai-audio-speech-compatible':
+      backend = createOpenAIAudioSpeechBackend(cfg, resolve);
+      break;
+    case 'sd-cli-image':
+      // Process adapter: no wire, no credentials. The offline wrap below is
+      // still applied (harmless — it only maps E_NETWORK which never arises);
+      // the adapter's own setup failures are already OfflineUnavailableError.
+      backend = createSdCliImageBackend(cfg);
       break;
     default: {
       const never: never = cfg.protocol;

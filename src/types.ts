@@ -132,7 +132,9 @@ export type ProtocolKind =
   | 'minimax-video-compatible'
   | 'dashscope-wan-compatible'
   | 'google-genmedia-compatible'
-  | 'openai-images-compatible';
+  | 'openai-images-compatible'
+  | 'openai-audio-speech-compatible'
+  | 'sd-cli-image';
 
 /** Capability of ONE model — limits only, no provider/connection data. */
 export interface ModelCapabilitySpec {

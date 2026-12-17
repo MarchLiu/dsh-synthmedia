@@ -453,6 +453,8 @@ export {
   MINIMAX_VIDEO_RATIOS,
 } from './backends/minimax.js';
 export { createOpenAICompatibleBackend } from './backends/openai-compatible.js';
+export { createSdCliImageBackend, buildSdCliArgv, parseSdCliSize } from './backends/sd-cli-image.js';
+export type { SdCliSpawn } from './backends/sd-cli-image.js';
 export { JobManager } from './jobs.js';
 export type { HostJobRegistry, HostJobHandle, HostJobHooks, HostJobOwner, HostJobSpec } from './jobs.js';
 export { buildSynthMediaTools } from './tools.js';
@@ -466,12 +468,13 @@ export {
   PROTOCOL_VIDEOGEN,
   PROTOCOL_OPENAI_CHAT,
   PROTOCOL_MINIMAX_VIDEO,
+  PROTOCOL_SD_CLI_IMAGE,
   preset,
   presetModels,
   modelCapabilitiesFor,
 } from './presets.js';
 export type * from './types.js';
-export type { SynthMediaConfig, BackendConfig, TtsProfile } from './config.js';
+export type { SynthMediaConfig, BackendConfig, TtsProfile, SdCliProfile } from './config.js';
 export type { CredentialResolver } from './http.js';
 // Config-page surface (server half): snapshot, detection, downloads.
 export {

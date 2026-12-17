@@ -1,0 +1,456 @@
+/**
+ * ProtocolAdapter for the LOCAL stable-diffusion.cpp image sidecar
+ * (`sd-cli-image` protocol). This is the plugin's first process-adapter:
+ * instead of speaking HTTP to a service it spawns the `sd-cli` binary in
+ * `img_gen` mode (the default mode), one child process per generation job.
+ *
+ * Lifecycle mapping onto the unified GenerationBackend contract:
+ *  - create(req)  → spawn `sd-cli --diffusion-model … --llm … --vae … -p …`
+ *    asynchronously and return a synthetic remote id `sdcli-<uuid>` at once.
+ *    The child writes its PNG into the per-run spool directory; stdout+stderr
+ *    stream into a bounded ring buffer AND a spool log file.
+ *  - poll(id)     → progress parsed from the child's progress-bar output
+ *    (`|==> | 7/20 - 16.04s/it` carriage-return segments) plus the phase
+ *    markers (`sample completed`, `vae_decode completed`); terminal state from
+ *    the exit code and the output file's existence.
+ *  - fetch(id)    → read the rendered PNG bytes from the spool file.
+ *  - cancel(id)   → SIGTERM the child (SIGKILL after a grace period).
+ *
+ * Restart robustness: every run also writes a small `state.json` beside the
+ * output (updated on close). After a plugin/host restart the in-memory handle
+ * is gone, but poll/fetch can still settle terminal jobs from disk: a state
+ * file that says exitCode 0 with an existing PNG completes normally, a
+ * still-"running" state (the child died with the host) fails honestly instead
+ * of hanging forever.
+ *
+ * Qwen Image facts (measured 2026-12-16 on Apple M3 Max/128 GiB, sd
+ * master-1248-c48ce01, Metal): 1024x1024 / 20 steps ≈ 423 s per image, peak
+ * RSS ≈ 15.5 GiB; `--offload-to-cpu` is a measurable pessimisation on unified
+ * memory (slower AND more RAM) and is therefore OFF by default — it stays
+ * available as `sdcli.offloadToCpu` / `SYNTHMEDIA_SDCLI_OFFLOAD_TO_CPU=1` for
+ * smaller-RAM machines. Prompt/progress/output never carry credentials, but
+ * the log tail is still sanitized on the error path like every other backend.
+ * @module
+ */
+import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
+import { createWriteStream, existsSync, statSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { join, resolve } from 'node:path';
+import type { BackendPoll, GenerationBackend, GenerationRequest } from '../types.js';
+import type { BackendConfig, SdCliProfile } from '../config.js';
+import { SynthError, OfflineUnavailableError, sanitizeText } from '../errors.js';
+
+/** Injectable spawn seam (tests never start a real diffusion process). */
+export type SdCliSpawn = (cmd: string, args: readonly string[], opts: { cwd: string }) => ChildProcess;
+
+const DEFAULT_SIZE = '1024x1024';
+const SIZE_MIN = 256;
+const SIZE_MAX = 2048;
+/** Bounded ring of output segments kept in memory per live process. */
+const LOG_RING_MAX = 240;
+/** Bytes of the log tail embedded into a failure message (sanitized). */
+const LOG_TAIL_CHARS = 1200;
+/** SIGKILL grace after SIGTERM when cancelling. */
+const KILL_GRACE_MS = 5_000;
+
+type Phase = 'starting' | 'sampling' | 'vae-decode' | 'writing' | 'done';
+
+interface RunState {
+  remoteId: string;
+  outPath: string;
+  logPath: string;
+  statePath: string;
+  exitCode: number | null;
+  exited: boolean;
+  phase: Phase;
+  step: number;
+  steps: number;
+  /** Last progress-bar ETA text, e.g. "03:29" (empty when unknown). */
+  eta: string;
+  /** Rolling stderr/stdout segments (ANSI-stripped), newest last. */
+  ring: string[];
+  /** Tail kept on disk for post-mortem; full stream also goes to logPath. */
+  stateWritten: boolean;
+}
+
+interface StateFileShape {
+  remoteId: string;
+  outPath: string;
+  exitCode: number | null;
+  exited: boolean;
+  updatedAt: string;
+}
+
+/** Strip ANSI CSI sequences (the progress bar ends segments with `\x1b[K`). */
+function stripAnsi(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g, '');
+}
+
+/** Parse one output segment for the sampling progress bar: `| 7/20 - 16.04s/it - ETA 03:29`. */
+function parseProgressSegment(seg: string): { step: number; steps: number; eta?: string } | undefined {
+  const m = /\|\s*(\d+)\s*\/\s*(\d+)\s*-\s*[\d.]+s\/it(?:\s*-\s*ETA\s*([0-9:]+))?/.exec(seg);
+  if (!m) return undefined;
+  const step = Number(m[1]);
+  const steps = Number(m[2]);
+  if (!Number.isFinite(step) || !Number.isFinite(steps) || steps <= 0) return undefined;
+  return { step, steps, ...(m[3] ? { eta: m[3] } : {}) };
+}
+
+/** Parse a "WxH" or "W*H" size with sd-cli-safe clamping (8-aligned, 256–2048). */
+export function parseSdCliSize(size: string | undefined): { width: number; height: number } {
+  const raw = (size && size.trim().length > 0 ? size.trim() : DEFAULT_SIZE).toLowerCase();
+  const m = /^(\d{3,4})\s*[x*]\s*(\d{3,4})$/.exec(raw);
+  if (!m) {
+    throw new SynthError(
+      'E_REQUEST',
+      `size must look like "1024x1024" (got '${size}'); sd-cli-image accepts 8-aligned sides clamped to [${SIZE_MIN}, ${SIZE_MAX}]`,
+      'sd-cli-image',
+    );
+  }
+  const clamp = (v: number) => Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.floor(v / 8) * 8));
+  return { width: clamp(Number(m[1])), height: clamp(Number(m[2])) };
+}
+
+function numOpt(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+/**
+ * Build the sd-cli argv for one generation. Order is stable so tests assert
+ * exact templates; the mode is sd-cli's default `img_gen` (never passed
+ * explicitly, and never user-controllable — this adapter is image-only).
+ */
+export function buildSdCliArgv(profile: SdCliProfile, req: GenerationRequest, outPath: string): string[] {
+  const size = parseSdCliSize(req.size);
+  const steps = numOpt(req.options?.['steps']) ?? profile.steps ?? 20;
+  const cfgScale = numOpt(req.options?.['cfgScale']) ?? profile.cfgScale ?? 2.5;
+  const flowShift = numOpt(req.options?.['flowShift']) ?? profile.flowShift ?? 3;
+  const sampling = typeof req.options?.['samplingMethod'] === 'string'
+    ? String(req.options['samplingMethod'])
+    : profile.samplingMethod ?? 'euler';
+  const argv: string[] = [
+    '--diffusion-model', profile.diffusionModel,
+  ];
+  if (profile.vae) argv.push('--vae', profile.vae);
+  if (profile.llm) argv.push('--llm', profile.llm);
+  argv.push('-p', req.prompt);
+  const negative = req.negativePrompt ?? profile.negativePrompt;
+  if (negative && negative.length > 0) argv.push('-n', negative);
+  argv.push('--cfg-scale', String(cfgScale));
+  argv.push('--sampling-method', sampling);
+  argv.push('--flow-shift', String(flowShift));
+  argv.push('--steps', String(steps));
+  argv.push('-H', String(size.height), '-W', String(size.width));
+  if (typeof req.seed === 'number' && Number.isFinite(req.seed)) argv.push('-s', String(Math.trunc(req.seed)));
+  if (profile.offloadToCpu === true) argv.push('--offload-to-cpu');
+  for (const extra of profile.extraArgs ?? []) argv.push(extra);
+  argv.push('-o', outPath);
+  return argv;
+}
+
+function missing(detail: string, backendId: string): OfflineUnavailableError {
+  return new OfflineUnavailableError(backendId, detail);
+}
+
+/** Resolve a bare command name against PATH (no shell); undefined when absent. */
+function whichLike(name: string): string | undefined {
+  const pathEnv = process.env['PATH'] ?? '';
+  for (const dir of pathEnv.split(':')) {
+    if (!dir) continue;
+    const candidate = join(dir, name);
+    try {
+      if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+    } catch { /* unreadable entry: keep scanning */ }
+  }
+  return undefined;
+}
+
+function validateSetup(cfg: BackendConfig, profile: SdCliProfile): string {
+  const binary = profile.binary ?? 'sd-cli';
+  // Bare command names resolve through PATH NOW so a missing binary fails
+  // upfront with the offline guidance instead of an async spawn ENOENT.
+  if (!binary.includes('/') && !binary.includes('\\')) {
+    const found = whichLike(binary);
+    if (!found) {
+      throw missing(
+        `sd-cli binary '${binary}' not found on PATH. Install stable-diffusion.cpp (pin release master-1248-c48ce01, ` +
+        `commit c48ce0100162b7ee95638844b5d21602b5f7f4fc — the verified build) or point ` +
+        `SYNTHMEDIA_SDCLI_BIN / sdcli.binary at it; the GitHub release zip is also in the downloads manifest.`,
+        cfg.id,
+      );
+    }
+  } else if (!existsSync(binary)) {
+    throw missing(
+      `sd-cli binary not found at '${binary}'. Install stable-diffusion.cpp (pin release master-1248-c48ce01, ` +
+      `commit c48ce0100162b7ee95638844b5d21602b5f7f4fc — the verified build) or point ` +
+      `SYNTHMEDIA_SDCLI_BIN / sdcli.binary at it; the GitHub release zip is also in the downloads manifest.`,
+      cfg.id,
+    );
+  }
+  if (!profile.diffusionModel) {
+    throw missing(`backend '${cfg.id}': sdcli.diffusionModel is required (the Qwen Image GGUF path)`, cfg.id);
+  }
+  for (const [label, p] of [
+    ['diffusionModel', profile.diffusionModel],
+    ['llm', profile.llm],
+    ['vae', profile.vae],
+  ] as Array<[string, string | undefined]>) {
+    if (p && !existsSync(p)) {
+      throw missing(
+        `sdcli.${label} not found at '${p}'. Download it via /synthmedia dl (manifest entries qwen-image.*), ` +
+        `or point the SYNTHMEDIA_SDCLI_* environment variables / sdcli profile fields at existing files — ` +
+        `already-downloaded weights are reused as-is, never re-downloaded.`,
+        cfg.id,
+      );
+    }
+  }
+  return binary;
+}
+
+export function createSdCliImageBackend(
+  cfg: BackendConfig,
+  opts: { spawnFn?: SdCliSpawn } = {},
+): GenerationBackend {
+  const profile: SdCliProfile = cfg.sdcli ?? { diffusionModel: '' };
+  const spoolRoot = profile.spoolDir ?? 'synthmedia-data/sd-cli';
+  const spawnFn: SdCliSpawn = opts.spawnFn ?? ((cmd, args, o) => nodeSpawn(cmd, [...args], { cwd: o.cwd, stdio: ['ignore', 'pipe', 'pipe'] }));
+  const runs = new Map<string, { state: RunState; child?: ChildProcess }>();
+
+  const writeState = async (state: RunState): Promise<void> => {
+    const shape: StateFileShape = {
+      remoteId: state.remoteId,
+      outPath: state.outPath,
+      exitCode: state.exitCode,
+      exited: state.exited,
+      updatedAt: new Date().toISOString(),
+    };
+    state.stateWritten = true;
+    await writeFile(state.statePath, JSON.stringify(shape, null, 2), 'utf8').catch(() => undefined);
+  };
+
+  const readStateFile = async (statePath: string): Promise<StateFileShape | undefined> => {
+    try {
+      return JSON.parse(await readFile(statePath, 'utf8')) as StateFileShape;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const spoolPaths = (remoteId: string) => {
+    const dir = join(resolve(spoolRoot), remoteId);
+    return {
+      dir,
+      outPath: join(dir, 'output.png'),
+      logPath: join(dir, 'sd-cli.log'),
+      statePath: join(dir, 'state.json'),
+    };
+  };
+
+  /** Progress mapping: load/encode ≈0–10, sampling 10–90, vae 90–97, write 97+. */
+  const progressOf = (state: RunState): number => {
+    if (state.exited) return state.exitCode === 0 ? 100 : 0;
+    if (state.phase === 'writing') return 97;
+    if (state.phase === 'vae-decode') return 92;
+    if (state.phase === 'sampling' && state.steps > 0) {
+      return Math.min(90, Math.max(10, Math.round(10 + (state.step / state.steps) * 80)));
+    }
+    return 5;
+  };
+
+  const failLogTail = (state: RunState): string => {
+    const tail = state.ring.slice(-24).join('\n');
+    return sanitizeText(tail.slice(-LOG_TAIL_CHARS));
+  };
+
+  const backend: GenerationBackend = {
+    id: cfg.id,
+
+    capabilities() {
+      return {
+        modalities: [...cfg.modalities],
+        models: cfg.models && cfg.models.length > 0 ? [...cfg.models] : [cfg.model],
+        online: false,
+        protocolVerified: cfg.protocolVerified === true,
+        liveVerified: cfg.liveVerified === true,
+        realSubmitAllowed: cfg.blockRealSubmit !== true,
+        protocol: cfg.protocol,
+      };
+    },
+
+    async create(req: GenerationRequest, signal: AbortSignal) {
+      if (req.modality !== 'image') {
+        throw new SynthError('E_MODALITY', `sd-cli-image serves image generation only (got '${req.modality}')`, cfg.id);
+      }
+      const binary = validateSetup(cfg, profile);
+      const remoteId = `sdcli-${randomUUID()}`;
+      const paths = spoolPaths(remoteId);
+      await mkdir(paths.dir, { recursive: true });
+      const argv = buildSdCliArgv(profile, req, paths.outPath);
+
+      const state: RunState = {
+        remoteId,
+        outPath: paths.outPath,
+        logPath: paths.logPath,
+        statePath: paths.statePath,
+        exitCode: null,
+        exited: false,
+        phase: 'starting',
+        step: 0,
+        steps: 0,
+        eta: '',
+        ring: [],
+        stateWritten: false,
+      };
+      runs.set(remoteId, { state });
+
+      const logStream = createWriteStream(paths.logPath, { flags: 'w' });
+      /** Carry-return aware splitting: the progress bar rewrites one line. */
+      let pending = '';
+      const ingest = (chunk: Buffer): void => {
+        logStream.write(chunk);
+        pending += chunk.toString('utf8');
+        const parts = pending.split(/[\r\n]+/);
+        pending = parts.pop() ?? '';
+        for (const rawPart of parts) {
+          const seg = stripAnsi(rawPart).trim();
+          if (seg.length === 0) continue;
+          state.ring.push(seg);
+          if (state.ring.length > LOG_RING_MAX) state.ring.splice(0, state.ring.length - LOG_RING_MAX);
+          const bar = parseProgressSegment(seg);
+          if (bar) {
+            state.phase = 'sampling';
+            state.step = bar.step;
+            state.steps = bar.steps;
+            if (bar.eta) state.eta = bar.eta;
+          }
+          if (/sample completed in/i.test(seg)) state.phase = 'vae-decode';
+          else if (/vae_decode completed in/i.test(seg)) state.phase = 'writing';
+        }
+      };
+
+      let child: ChildProcess;
+      try {
+        child = spawnFn(binary, argv, { cwd: paths.dir });
+      } catch (err) {
+        runs.delete(remoteId);
+        logStream.end();
+        throw missing(
+          `failed to spawn sd-cli ('${binary}'): ${(err as Error)?.message ?? String(err)}`,
+          cfg.id,
+        );
+      }
+      runs.set(remoteId, { state, child });
+      child.stdout?.on('data', ingest);
+      child.stderr?.on('data', ingest);
+      child.on('error', (err) => {
+        state.ring.push(`spawn error: ${err.message}`);
+        state.exitCode = 1;
+        state.exited = true;
+        void writeState(state);
+      });
+      child.on('close', (code) => {
+        if (pending.trim().length > 0) ingest(Buffer.from('\n'));
+        state.exitCode = typeof code === 'number' ? code : 1;
+        state.exited = true;
+        state.phase = 'done';
+        logStream.end();
+        void writeState(state);
+      });
+
+      // Cooperative cancellation: the job manager aborts this signal; SIGTERM
+      // first (sd-cli flushes nothing but dies cleanly), SIGKILL as the belt.
+      let killTimer: NodeJS.Timeout | undefined;
+      const onAbort = (): void => {
+        if (state.exited) return;
+        try { child.kill('SIGTERM'); } catch { /* already gone */ }
+        killTimer = setTimeout(() => {
+          if (!state.exited) {
+            try { child.kill('SIGKILL'); } catch { /* already gone */ }
+          }
+        }, KILL_GRACE_MS);
+        killTimer.unref?.();
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+      child.on('close', () => {
+        if (killTimer) clearTimeout(killTimer);
+        signal.removeEventListener('abort', onAbort);
+      });
+
+      await writeState(state);
+      return { remoteId };
+    },
+
+    async poll(remoteId: string): Promise<BackendPoll> {
+      const live = runs.get(remoteId);
+      if (live) {
+        const { state } = live;
+        if (!state.exited) {
+          return { status: 'running', progress: progressOf(state) };
+        }
+        if (state.exitCode === 0 && existsSync(state.outPath) && statSync(state.outPath).size > 0) {
+          return { status: 'succeeded', progress: 100 };
+        }
+        return {
+          status: 'failed',
+          progress: progressOf(state),
+          error: {
+            code: 'E_REMOTE',
+            message: `sd-cli exited with code ${String(state.exitCode)} without a complete output image. log tail: ${failLogTail(state)}`,
+          },
+        };
+      }
+      // Cold path: no in-memory handle (plugin restarted mid-run). Settle from
+      // the spool state file instead of hanging forever.
+      const paths = spoolPaths(remoteId);
+      const disk = await readStateFile(paths.statePath);
+      if (disk?.exited && disk.exitCode === 0 && existsSync(paths.outPath) && statSync(paths.outPath).size > 0) {
+        return { status: 'succeeded', progress: 100 };
+      }
+      if (disk?.exited) {
+        return {
+          status: 'failed',
+          progress: 0,
+          error: { code: 'E_REMOTE', message: `sd-cli run ${remoteId} exited with code ${String(disk.exitCode)} (settled from spool state after restart)` },
+        };
+      }
+      return {
+        status: 'failed',
+        progress: 0,
+        error: {
+          code: 'E_OFFLINE_UNAVAILABLE',
+          message: `sd-cli run ${remoteId} is not tracked by this process (the plugin or host restarted); the child cannot be re-attached and was left behind. Re-submit the job.`,
+        },
+      };
+    },
+
+    async fetch(remoteId: string) {
+      const live = runs.get(remoteId);
+      const outPath = live?.state.outPath ?? spoolPaths(remoteId).outPath;
+      let bytes: Buffer;
+      try {
+        bytes = await readFile(outPath);
+      } catch (err) {
+        throw new SynthError('E_REMOTE', `sd-cli output missing at '${outPath}': ${(err as Error)?.message ?? String(err)}`, cfg.id);
+      }
+      if (bytes.length === 0) {
+        throw new SynthError('E_REMOTE', `sd-cli output at '${outPath}' is empty`, cfg.id);
+      }
+      return { bytes, mimeType: 'image/png' };
+    },
+
+    async cancel(remoteId: string) {
+      const live = runs.get(remoteId);
+      if (!live?.child || live.state.exited) return;
+      try { live.child.kill('SIGTERM'); } catch { /* already gone */ }
+      setTimeout(() => {
+        if (!live.state.exited) {
+          try { live.child?.kill('SIGKILL'); } catch { /* already gone */ }
+        }
+      }, KILL_GRACE_MS).unref?.();
+    },
+  };
+  return backend;
+}

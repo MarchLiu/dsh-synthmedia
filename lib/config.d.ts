@@ -7,8 +7,8 @@ export interface TtsProfile {
     readonly resourceId?: string;
     /** Credit-card style speaker id; required by the official submit body. */
     readonly speaker?: string;
-    /** Audio container: mp3 | pcm | ogg_opus (official default mp3). */
-    readonly format?: 'mp3' | 'pcm' | 'ogg_opus';
+    /** Audio container: mp3 | pcm | ogg_opus | wav (Ark default mp3; CosyVoice wav). */
+    readonly format?: 'mp3' | 'pcm' | 'ogg_opus' | 'wav';
     /** Sample rate in Hz (official default 24000). */
     readonly sampleRate?: number;
     /** Body `user.uid` (non-secret account label). */
@@ -19,6 +19,42 @@ export interface TtsProfile {
     readonly resourceHeader?: string;
     /** Header carrying the request id (official: X-Api-Request-Id). */
     readonly requestIdHeader?: string;
+}
+/**
+ * stable-diffusion.cpp local sidecar tunables (`sd-cli-image` protocol).
+ * Paths are plain filesystem paths (absolute or cwd-relative); the binary
+ * may also be a bare command name resolved through PATH at spawn time.
+ * Nothing here is a credential — there is no network surface at all.
+ */
+export interface SdCliProfile {
+    /** sd-cli binary path or bare command name (default: 'sd-cli' via PATH). */
+    readonly binary?: string;
+    /** GGUF diffusion model, e.g. Qwen_Image-Q4_K_M.gguf (required). */
+    readonly diffusionModel: string;
+    /** Text encoder GGUF (--llm), e.g. Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf. */
+    readonly llm?: string;
+    /** VAE safetensors (--vae), e.g. qwen_image_vae.safetensors. */
+    readonly vae?: string;
+    /** Sampling steps override (default 20, sd-cli default). */
+    readonly steps?: number;
+    /** CFG scale (default 2.5 — the Qwen Image verified value). */
+    readonly cfgScale?: number;
+    /** Flow shift (default 3 — the Qwen Image verified value). */
+    readonly flowShift?: number;
+    /** Sampler id (default 'euler'). */
+    readonly samplingMethod?: string;
+    /** Static negative prompt merged when the request omits one. */
+    readonly negativePrompt?: string;
+    /**
+     * Pass `--offload-to-cpu`. Default FALSE: measured on Apple Silicon unified
+     * memory it is a pessimisation (+24 s and +9.3 GiB RSS on 1024²/20 steps).
+     * Enable only on small-RAM machines that cannot fit the working set.
+     */
+    readonly offloadToCpu?: boolean;
+    /** Extra verbatim argv entries appended before `-o` (escape hatch). */
+    readonly extraArgs?: readonly string[];
+    /** Spool directory root for runs (default '<dataDir>/sd-cli'). */
+    readonly spoolDir?: string;
 }
 export interface BackendConfig {
     readonly id: string;
@@ -86,6 +122,8 @@ export interface BackendConfig {
     readonly blockRealSubmit?: boolean;
     /** Volcengine Ark TTS tunables (voice async API). */
     readonly tts?: TtsProfile;
+    /** stable-diffusion.cpp local sidecar tunables (`sd-cli-image` protocol). */
+    readonly sdcli?: SdCliProfile;
 }
 export interface SynthMediaConfig {
     readonly outputDir: string;
@@ -127,6 +165,12 @@ export declare const ENV_DOC: {
     readonly localH3Auth: "SYNTHMEDIA_LOCAL_H3_AUTH";
     readonly localH3BaseUrl: "SYNTHMEDIA_LOCAL_H3_BASE_URL";
     readonly localH3SidecarBaseUrl: "SYNTHMEDIA_LOCAL_H3_SIDECAR_BASE_URL";
+    readonly sdCliBin: "SYNTHMEDIA_SDCLI_BIN";
+    readonly sdCliDiffusionModel: "SYNTHMEDIA_SDCLI_DIFFUSION_MODEL";
+    readonly sdCliLlm: "SYNTHMEDIA_SDCLI_LLM";
+    readonly sdCliVae: "SYNTHMEDIA_SDCLI_VAE";
+    readonly sdCliSpoolDir: "SYNTHMEDIA_SDCLI_SPOOL_DIR";
+    readonly sdCliOffloadToCpu: "SYNTHMEDIA_SDCLI_OFFLOAD_TO_CPU";
     readonly outputDir: "SYNTHMEDIA_OUTPUT_DIR";
 };
 /**

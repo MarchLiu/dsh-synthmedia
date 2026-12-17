@@ -188,10 +188,22 @@ test('page/downloads: manifest defaults carry official H3 urls; schema drops mal
   const m = defaultManifest(join(dir, 'downloads'));
   assert.ok(m.entries.length >= 1);
   const base = 'https://huggingface.co/MiniMaxAI/MiniMax-H3/resolve/main/';
-  for (const e of m.entries) {
-    assert.match(e.url, new RegExp(`^${base.replace(/\./g, '\\.')}`), 'shipped urls must point at the official HF repo');
-    assert.match(e.id, /^[a-z0-9][a-z0-9._-]*$/, 'shipped ids must pass schema validation');
+  const h3 = m.entries.filter((e) => e.id.startsWith('minimax-h3.'));
+  assert.ok(h3.length >= 1, 'H3 entries must be present');
+  for (const e of h3) {
+    assert.match(e.url, new RegExp(`^${base.replace(/\./g, '\\.')}`), 'shipped H3 urls must point at the official HF repo');
   }
+  for (const e of m.entries) {
+    assert.match(e.id, /^[a-z0-9][a-z0-9._-]*$/, 'shipped ids must pass schema validation');
+    assert.match(e.url, /^https:\/\//, 'shipped urls must be https');
+  }
+  // Qwen Image trio + pinned sd-cli zip: measured sizes and sha256 pinned.
+  const qwen = m.entries.filter((e) => e.id.startsWith('qwen-image.'));
+  assert.equal(qwen.length, 3, 'Qwen weight trio must be present');
+  assert.ok(qwen.every((e) => typeof e.sha256 === 'string' && /^[0-9a-f]{64}$/.test(e.sha256)), 'Qwen entries carry sha256');
+  assert.ok(qwen.every((e) => typeof e.bytes === 'number' && e.bytes > 0), 'Qwen entries carry byte sizes');
+  assert.equal(qwen.find((e) => e.id === 'qwen-image.diffusion-q4km.gguf').bytes, 13065746976);
+  assert.ok(m.entries.some((e) => e.id === 'sd-cli.macos-arm64.zip' && e.url.includes('master-1248-c48ce01')), 'pinned sd-cli asset present');
   assert.ok(m.entries.some((e) => e.url.endsWith('transformer/diffusion_pytorch_model-00001-of-00014.safetensors')));
   const v = validateManifest({
     downloadsDir: '',
@@ -299,6 +311,51 @@ test('page/downloads: lifecycle — start, progress, completion, cancel-keeps-pa
   const resumed = manager3.list().find((d) => d.id === 'm1');
   assert.equal(resumed.status, 'completed');
   assert.equal((await readFile(join(downloadsDir, 'm1.bin'), 'utf8')).length, 1000);
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('page/downloads: sha256 verification — match completes, mismatch keeps .part and never promotes', async () => {
+  const { DownloadManager, sha256File } = await importPage('downloads');
+  const { createHash } = await import('node:crypto');
+  const dir = await tempDataDir();
+  const downloadsDir = join(dir, 'downloads');
+  const payload = 'verified-bytes-'.repeat(40);
+  const goodHash = createHash('sha256').update(payload).digest('hex');
+  const mkSourceFor = (body) => ({
+    async respond() {
+      async function* gen() { yield new TextEncoder().encode(body); }
+      return { status: 200, totalBytes: body.length, stream: gen() };
+    },
+  });
+  const settle = async (manager, id) => {
+    for (let i = 0; i < 200 && manager.list().find((d) => d.id === id)?.status === 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    return manager.list().find((d) => d.id === id);
+  };
+
+  // Match: promoted to <id>.bin.
+  const ok = new DownloadManager({
+    downloadsDir,
+    entries: [{ id: 'good1', name: 'g', url: 'https://files.example/g.bin', sha256: goodHash }],
+  }, mkSourceFor(payload));
+  await ok.start('good1');
+  const doneOk = await settle(ok, 'good1');
+  assert.equal(doneOk.status, 'completed');
+  assert.ok(existsSync(join(downloadsDir, 'good1.bin')), 'matching sha256 promotes the file');
+  assert.equal(await sha256File(join(downloadsDir, 'good1.bin')), goodHash);
+
+  // Mismatch: failed, .part kept, no .bin.
+  const bad = new DownloadManager({
+    downloadsDir,
+    entries: [{ id: 'bad1', name: 'b', url: 'https://files.example/b.bin', sha256: '0'.repeat(64) }],
+  }, mkSourceFor(payload));
+  await bad.start('bad1');
+  const doneBad = await settle(bad, 'bad1');
+  assert.equal(doneBad.status, 'failed');
+  assert.match(doneBad.error, /sha256 mismatch/);
+  assert.ok(!existsSync(join(downloadsDir, 'bad1.bin')), 'mismatched bytes are never promoted');
+  assert.ok(existsSync(join(downloadsDir, 'bad1.bin.part')), 'mismatched bytes stay as .part');
   await rm(dir, { recursive: true, force: true });
 });
 

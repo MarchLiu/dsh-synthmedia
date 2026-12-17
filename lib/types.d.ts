@@ -120,7 +120,7 @@ export interface BackendPoll {
  */
 export type ProtocolAdapter = GenerationBackend;
 /** Wire protocol ids. Adapters are selected by protocol, never by provider. */
-export type ProtocolKind = 'volcengine-ark-compatible' | 'openai-video-compatible' | 'videogen-task-api' | 'openai-chat-compatible' | 'minimax-video-compatible' | 'dashscope-wan-compatible' | 'google-genmedia-compatible' | 'openai-images-compatible';
+export type ProtocolKind = 'volcengine-ark-compatible' | 'openai-video-compatible' | 'videogen-task-api' | 'openai-chat-compatible' | 'minimax-video-compatible' | 'dashscope-wan-compatible' | 'google-genmedia-compatible' | 'openai-images-compatible' | 'openai-audio-speech-compatible' | 'sd-cli-image';
 /** Capability of ONE model — limits only, no provider/connection data. */
 export interface ModelCapabilitySpec {
     readonly id: string;
