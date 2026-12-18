@@ -775,23 +775,48 @@ Probes: `os.cpus/totalmem/arch/platform`、目标目录 `fs.statfs`、darwin
     DL="$DATA_DIR/downloads"
     mkdir -p "$DL" && cd "$DL"
 
-    # Q4_K_M 最小可用组合（约 33.5 GiB）：文本编码器 + FL2VA 去噪器 + 双 VAE
-    curl -fL -C - --retry 5 -o sakura-h3.textenc-uncensored-q4km.gguf.bin \
-      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/resolve/main/Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf"
-    curl -fL -C - --retry 5 -o sakura-h3.fl2va-q4km.gguf.bin \
-      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/Sakura-MiniMax-H3-FL2VA-Pruned-Q4_K_M-11.71GiB.gguf"
+    # 两个 VAE 所有档位共用（约 5.4 GiB）
     curl -fL -C - --retry 5 -o sakura-h3.video-vae.safetensors.bin \
       "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/minimax_h3_video_vae_fp16.safetensors"
     curl -fL -C - --retry 5 -o sakura-h3.audio-vae.safetensors.bin \
       "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/minimax_h3_audio_vae_fp32.safetensors"
 
+    # 以下四档编码器/去噪器互相独立：选哪个模型 id 就下哪一组
+    # （每组 = 编码器 + 去噪器；全下约 140 GiB，通常只下一组即可）
+
+    # Q4_K_M 档 → 模型 sakura-minimax-h3-uncensored-q4km（最小可用，约 33.5 GiB 含 VAE）
+    curl -fL -C - --retry 5 -o sakura-h3.textenc-uncensored-q4km.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/resolve/main/Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf"
+    curl -fL -C - --retry 5 -o sakura-h3.fl2va-q4km.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/Sakura-MiniMax-H3-FL2VA-Pruned-Q4_K_M-11.71GiB.gguf"
+
+    # Q5_K_M 档 → 模型 sakura-minimax-h3-uncensored-q5km
+    curl -fL -C - --retry 5 -o sakura-h3.textenc-uncensored-q5km.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/resolve/main/Sakura-MiniMax-H3-TextEncoder-Uncensored-Q5_K_M-17.00GiB.gguf"
+    curl -fL -C - --retry 5 -o sakura-h3.fl2va-q5km.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/Sakura-MiniMax-H3-FL2VA-Pruned-Q5_K_M-13.78GiB.gguf"
+
+    # Q6_K 档 → 模型 sakura-minimax-h3-uncensored-q6k
+    curl -fL -C - --retry 5 -o sakura-h3.textenc-uncensored-q6k.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/resolve/main/Sakura-MiniMax-H3-TextEncoder-Uncensored-Q6_K-20.13GiB.gguf"
+    curl -fL -C - --retry 5 -o sakura-h3.fl2va-q6k.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/Sakura-MiniMax-H3-FL2VA-Pruned-Q6_K-15.42GiB.gguf"
+
+    # Q8_0 档 → 模型 sakura-minimax-h3-uncensored-q8（最大/最高保真）
+    curl -fL -C - --retry 5 -o sakura-h3.textenc-uncensored-q8.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/resolve/main/Sakura-MiniMax-H3-TextEncoder-Uncensored-Q8_0-25.60GiB.gguf"
+    curl -fL -C - --retry 5 -o sakura-h3.fl2va-q8.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/Sakura-MiniMax-H3-FL2VA-Pruned-Q8_0-19.94GiB.gguf"
+
     ls -lh "$DL"
     ```
 
-    其他量化档把编码器/去噪器文件名里的 `q4km` 换成对应档位，并从对应仓库
-    取同名文件：`q5km`（`Q5_K_M-17.00GiB.gguf` / `Q5_K_M-13.78GiB.gguf`）、
-    `q6k`（`Q6_K-20.13GiB.gguf` / `Q6_K-15.42GiB.gguf`）、`q8`
-    （`Q8_0-25.60GiB.gguf` / `Q8_0-19.94GiB.gguf`）；两个 VAE 不变。
+    各档预期文件大小（字节）：
+    `q4km` 编码器 15,084,123,104 / 去噪器 12,575,954,688；
+    `q5km` 18,251,265,184 / 14,791,788,672；
+    `q6k` 21,616,356,128 / 16,553,660,256；
+    `q8` 27,492,749,824 / 21,411,455,616；
+    两个 VAE 5,207,808,496 / 605,254,808。
     也可用插件清单 `/synthmedia dl start <id>` 或配置页「开始下载」完成同样
     的下载与校验（条目带 HF LFS 字节数与 `sha256`）。
 - 旧版 `downloads.json` 加载时会**保留已有条目并追加新增的内置条目**（同 id

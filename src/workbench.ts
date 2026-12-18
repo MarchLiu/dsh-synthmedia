@@ -183,6 +183,9 @@ export interface WorkbenchModel {
   /** The model accepts reference images (role `reference_image`). */
   readonly supportsReferenceImages?: boolean;
   readonly maxReferenceImages?: number;
+  /** The model accepts an optional first-frame / last-frame image. */
+  readonly supportsFirstFrame?: boolean;
+  readonly supportsLastFrame?: boolean;
   readonly sizes?: readonly string[];
   readonly ratios?: readonly string[];
   readonly durations?: readonly number[];
@@ -247,6 +250,8 @@ function modelView(id: string, modality: WorkbenchModality, rawSpec: unknown): W
     ...(typeof spec['maxReferenceImages'] === 'number' && Number.isFinite(spec['maxReferenceImages'])
       ? { maxReferenceImages: spec['maxReferenceImages'] as number }
       : {}),
+    ...(spec['firstFrame'] === true ? { supportsFirstFrame: true } : {}),
+    ...(spec['lastFrame'] === true ? { supportsLastFrame: true } : {}),
     ...(strList(spec['sizes']) ? { sizes: strList(spec['sizes']) } : {}),
     ...(strList(spec['ratios']) ? { ratios: strList(spec['ratios']) } : {}),
     ...(numList(spec['durations']) ? { durations: numList(spec['durations']) } : {}),

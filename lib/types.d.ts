@@ -164,6 +164,10 @@ export interface ModelCapabilitySpec {
     readonly referenceImages?: boolean;
     /** Maximum number of reference images the model accepts. */
     readonly maxReferenceImages?: number;
+    /** The model accepts an optional first-frame image (`role: 'first_frame'`). */
+    readonly firstFrame?: boolean;
+    /** The model accepts an optional last-frame image (`role: 'last_frame'`). */
+    readonly lastFrame?: boolean;
     readonly minDurationSeconds?: number;
     readonly maxDurationSeconds?: number;
     /** Exact discrete duration values (s) when the model only allows a set. */

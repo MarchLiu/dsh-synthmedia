@@ -26,6 +26,7 @@ import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 import type { BackendPoll, GenerationBackend, GenerationRequest } from '../types.js';
 import type { BackendConfig, SdCliProfile } from '../config.js';
+import { modelCapabilitiesFor, PROTOCOL_SD_CLI_VIDEO } from '../presets.js';
 import { SynthError, OfflineUnavailableError, sanitizeText } from '../errors.js';
 
 /** Injectable spawn seam (tests never start a real diffusion process). */
@@ -124,11 +125,48 @@ export function resolveVideoFiles(profile: SdCliProfile, modelId: string): {
   };
 }
 
+const FRAME_DATA_URI_RE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/;
+const FRAME_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Decode ONE first/last-frame inline data URI (magic bytes must match MIME). */
+function decodeVideoFrame(dataUri: string, backendId: string, role: string): { bytes: Buffer; ext: 'png' | 'jpg' | 'webp' } {
+  const match = FRAME_DATA_URI_RE.exec(dataUri);
+  if (!match) {
+    throw new SynthError('E_FRAMES', `backend '${backendId}': ${role} must be an inline data:image/jpeg|png|webp;base64,… URI`, backendId);
+  }
+  const mime = match[1]!;
+  const bytes = Buffer.from(match[2]!, 'base64');
+  if (bytes.length === 0 || bytes.length > FRAME_MAX_BYTES) {
+    throw new SynthError('E_FRAMES', `backend '${backendId}': ${role} decodes to ${bytes.length} bytes (allowed 1..${FRAME_MAX_BYTES})`, backendId);
+  }
+  if (mime === 'image/png') {
+    if (!(bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47)) {
+      throw new SynthError('E_FRAMES', `backend '${backendId}': ${role} declares image/png but its bytes are not a PNG`, backendId);
+    }
+    return { bytes, ext: 'png' };
+  }
+  if (mime === 'image/jpeg') {
+    if (!(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) {
+      throw new SynthError('E_FRAMES', `backend '${backendId}': ${role} declares image/jpeg but its bytes are not a JPEG`, backendId);
+    }
+    return { bytes, ext: 'jpg' };
+  }
+  if (bytes.subarray(0, 4).toString('latin1') !== 'RIFF' || bytes.subarray(8, 12).toString('latin1') !== 'WEBP') {
+    throw new SynthError('E_FRAMES', `backend '${backendId}': ${role} declares image/webp but its bytes are not a WebP`, backendId);
+  }
+  return { bytes, ext: 'webp' };
+}
+
 /**
  * Build the sd-cli argv for one video generation. `-M vid_gen` is always
  * passed explicitly; output is a single MP4 written via sd-cli's FFmpeg path.
  */
-export function buildSdCliVideoArgv(profile: SdCliProfile, req: GenerationRequest, outPath: string): string[] {
+export function buildSdCliVideoArgv(
+  profile: SdCliProfile,
+  req: GenerationRequest,
+  outPath: string,
+  framePaths: { first?: string; last?: string } = {},
+): string[] {
   const files = resolveVideoFiles(profile, req.model);
   if (!files.diffusionModel) {
     throw new SynthError('E_REQUEST', `sd-cli-video has no diffusion model configured for '${req.model}'`, 'sd-cli-video');
@@ -163,6 +201,9 @@ export function buildSdCliVideoArgv(profile: SdCliProfile, req: GenerationReques
   if (typeof req.seed === 'number' && Number.isFinite(req.seed)) argv.push('-s', String(Math.trunc(req.seed)));
   if (profile.offloadToCpu === true) argv.push('--offload-to-cpu');
   for (const extra of profile.extraArgs ?? []) argv.push(extra);
+  // MiniMax-H3 FL2VA first/last-frame conditioning (sd-cli: -i / --end-img).
+  if (framePaths.first) argv.push('-i', framePaths.first);
+  if (framePaths.last) argv.push('--end-img', framePaths.last);
   argv.push('-o', outPath);
   return argv;
 }
@@ -282,14 +323,16 @@ export function createSdCliVideoBackend(
     id: cfg.id,
 
     capabilities() {
+      const models = cfg.models && cfg.models.length > 0 ? [...cfg.models] : [cfg.model];
       return {
         modalities: [...cfg.modalities],
-        models: cfg.models && cfg.models.length > 0 ? [...cfg.models] : [cfg.model],
+        models,
         online: false,
         protocolVerified: cfg.protocolVerified === true,
         liveVerified: cfg.liveVerified === true,
         realSubmitAllowed: cfg.blockRealSubmit !== true,
         protocol: cfg.protocol,
+        modelCapabilities: modelCapabilitiesFor(PROTOCOL_SD_CLI_VIDEO, cfg.modalities, models),
       };
     },
 
@@ -302,7 +345,29 @@ export function createSdCliVideoBackend(
       const remoteId = `sdcli-${randomUUID()}`;
       const paths = spoolPaths(remoteId);
       await mkdir(paths.dir, { recursive: true });
-      const argv = buildSdCliVideoArgv(profile, req, paths.outPath);
+      // Optional first/last-frame conditioning (FL2VA). Reference images are
+      // a DIFFERENT H3 mode (Ref2VA) and are refused rather than dropped.
+      const framePaths: { first?: string; last?: string } = {};
+      const seenRoles = new Set<string>();
+      for (const img of req.images ?? []) {
+        if (!img || typeof img !== 'object') continue;
+        if (img.role === 'reference_image') {
+          throw new SynthError('E_REFERENCE_IMAGES', `backend '${cfg.id}': sd-cli-video (FL2VA) does not support reference_image; use a Ref2VA denoiser or omit the reference image`, cfg.id);
+        }
+        if (img.role !== 'first_frame' && img.role !== 'last_frame') {
+          throw new SynthError('E_FRAMES', `backend '${cfg.id}': unsupported image role '${sanitizeText(String(img.role))}'`, cfg.id);
+        }
+        if (seenRoles.has(img.role)) {
+          throw new SynthError('E_FRAMES', `backend '${cfg.id}': at most one ${img.role} image is accepted`, cfg.id);
+        }
+        seenRoles.add(img.role);
+        const decoded = decodeVideoFrame(img.dataUri, cfg.id, img.role);
+        const file = join(paths.dir, `${img.role === 'first_frame' ? 'frame-first' : 'frame-last'}.${decoded.ext}`);
+        await writeFile(file, decoded.bytes);
+        if (img.role === 'first_frame') framePaths.first = file;
+        else framePaths.last = file;
+      }
+      const argv = buildSdCliVideoArgv(profile, req, paths.outPath, framePaths);
 
       const state: RunState = {
         remoteId,

@@ -94,6 +94,9 @@ export interface WorkbenchModel {
     /** The model accepts reference images (role `reference_image`). */
     readonly supportsReferenceImages?: boolean;
     readonly maxReferenceImages?: number;
+    /** The model accepts an optional first-frame / last-frame image. */
+    readonly supportsFirstFrame?: boolean;
+    readonly supportsLastFrame?: boolean;
     readonly sizes?: readonly string[];
     readonly ratios?: readonly string[];
     readonly durations?: readonly number[];

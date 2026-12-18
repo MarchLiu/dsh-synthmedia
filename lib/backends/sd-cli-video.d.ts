@@ -42,7 +42,10 @@ export declare function resolveVideoFiles(profile: SdCliProfile, modelId: string
  * Build the sd-cli argv for one video generation. `-M vid_gen` is always
  * passed explicitly; output is a single MP4 written via sd-cli's FFmpeg path.
  */
-export declare function buildSdCliVideoArgv(profile: SdCliProfile, req: GenerationRequest, outPath: string): string[];
+export declare function buildSdCliVideoArgv(profile: SdCliProfile, req: GenerationRequest, outPath: string, framePaths?: {
+    first?: string;
+    last?: string;
+}): string[];
 export declare function createSdCliVideoBackend(cfg: BackendConfig, opts?: {
     spawnFn?: SdCliSpawn;
 }): GenerationBackend;

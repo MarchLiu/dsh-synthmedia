@@ -189,7 +189,8 @@ window.__ModuleLoader__.load({
 			'wb.submitted': '已提交任务',
 			'wb.recent': '本会话最近提交',
 			'wb.submitError': '提交失败：',
-			'wb.tokenStale': '页面授权令牌已过期（dsh web 重启后会轮换），正在刷新页面，请刷新后重新提交。',
+			'wb.tokenStale': '页面授权令牌已过期（dsh web 重启后会轮换）。请点击右侧按钮刷新页面后重试。',
+			'wb.refreshPage': '刷新页面',
 			'wb.promptRequired': '请先填写提示词。',
 			'wb.pickModel': '请选择后端与模型。',
 			'wb.noModels': '该模态下没有可用模型（请到配置页启用 Provider/模型）。',
@@ -221,6 +222,15 @@ window.__ModuleLoader__.load({
 			'wb.refAdd': '选择图片',
 			'wb.refRemove': '移除',
 			'wb.refUnsupported': '该模型不支持参考图（仍可正常文生图 / 文生视频）。',
+			'wb.framesTitle': '首尾帧（可选）',
+			'wb.firstFrame': '首帧图（可选）',
+			'wb.lastFrame': '尾帧图（可选）',
+			'wb.framesHint': '可只填首帧、只填尾帧，或同时填两张；图片仅在内存中提交，不上传第三方存储。',
+			'wb.framesUnsupported': '该模型不支持首尾帧（仍可正常文生视频）。',
+			'wb.frameRemove': '移除',
+			'wb.frameBadType': '首尾帧仅支持 JPEG / PNG / WebP 图片。',
+			'wb.frameTooLarge': '首尾帧图片过大，请换小一点的文件。',
+			'wb.frameReadError': '读取首尾帧图片失败。',
 			'wb.refLimit': '参考图最多 {n} 张。',
 			'wb.refBadType': '仅支持 JPEG / PNG / WebP 图片。',
 			'wb.refTooLarge': '图片过大，请换一张较小的图片。',
@@ -401,7 +411,8 @@ window.__ModuleLoader__.load({
 			'wb.submitted': 'Submitted job',
 			'wb.recent': 'Recent submissions in this session',
 			'wb.submitError': 'Submit failed: ',
-			'wb.tokenStale': 'Page auth token expired (dsh web rotates it on restart). Reloading the page; please submit again after refresh.',
+			'wb.tokenStale': 'Page auth token expired (dsh web rotates it on restart). Click the button to refresh the page and try again.',
+			'wb.refreshPage': 'Refresh page',
 			'wb.promptRequired': 'Type a prompt first.',
 			'wb.pickModel': 'Pick a backend and a model.',
 			'wb.noModels': 'No model serves this modality (enable a provider/model on the settings page).',
@@ -433,6 +444,15 @@ window.__ModuleLoader__.load({
 			'wb.refAdd': 'Choose images',
 			'wb.refRemove': 'Remove',
 			'wb.refUnsupported': 'This model does not support reference images (plain text-to-image / text-to-video still works).',
+			'wb.framesTitle': 'First / last frame (optional)',
+			'wb.firstFrame': 'First frame (optional)',
+			'wb.lastFrame': 'Last frame (optional)',
+			'wb.framesHint': 'Set only a first frame, only a last frame, or both; images are sent in memory and never stored by a third party.',
+			'wb.framesUnsupported': 'This model does not support first/last frames (plain text-to-video still works).',
+			'wb.frameRemove': 'Remove',
+			'wb.frameBadType': 'First/last frames accept JPEG / PNG / WebP images only.',
+			'wb.frameTooLarge': 'The frame image is too large; pick a smaller file.',
+			'wb.frameReadError': 'Failed to read the frame image.',
 			'wb.refLimit': 'At most {n} reference images.',
 			'wb.refBadType': 'Only JPEG / PNG / WebP images are accepted.',
 			'wb.refTooLarge': 'The image is too large; pick a smaller one.',
@@ -1839,20 +1859,13 @@ window.__ModuleLoader__.load({
 
 		// A dsh-web / plugin restart mints a NEW per-activation page token. A tab
 		// that stayed open keeps the old token, so token-gated workbench calls
-		// answer 403 E_UNAUTHORIZED. Reload once (rate-limited via sessionStorage)
-		// so the page picks up the fresh injected token instead of leaving a
-		// permanent "token required" error on screen.
-		function recoverStaleWorkbenchToken() {
+		// answer 403 E_UNAUTHORIZED. Show an explicit notice with a manual
+		// refresh button instead of reloading the page unexpectedly (an
+		// automatic reload looked like a crash to users).
+		function refreshSynthmediaPage() {
 			try {
-				if (typeof window === 'undefined' || !window.location || typeof window.location.reload !== 'function') return false;
-				const key = '__synthmedia_token_reload_at__';
-				let last = 0;
-				try { last = Number(window.sessionStorage.getItem(key) ?? '0') || 0; } catch { /* no sessionStorage */ }
-				if (Date.now() - last < 5000) return false;
-				try { window.sessionStorage.setItem(key, String(Date.now())); } catch { /* no sessionStorage */ }
-				setTimeout(() => { try { window.location.reload(); } catch { /* ignore */ } }, 800);
-				return true;
-			} catch { return false; }
+				if (typeof window !== 'undefined' && window.location && typeof window.location.reload === 'function') window.location.reload();
+			} catch { /* ignore */ }
 		}
 
 		function WorkbenchView(props) {
@@ -1871,6 +1884,7 @@ window.__ModuleLoader__.load({
 			const [inventory, setInventory] = react.useState(null);
 			const [loading, setLoading] = react.useState(false);
 			const [loadError, setLoadError] = react.useState(null);
+			const [tokenStale, setTokenStale] = react.useState(false);
 			const [modality, setModality] = react.useState(draft.modality === 'video' ? 'video' : 'image');
 			const [backendId, setBackendId] = react.useState(typeof draft.backend === 'string' ? draft.backend : '');
 			const [modelId, setModelId] = react.useState(typeof draft.model === 'string' ? draft.model : '');
@@ -1884,6 +1898,10 @@ window.__ModuleLoader__.load({
 			// for the localStorage draft, and the draft must stay text-only.
 			const [referenceImages, setReferenceImages] = react.useState([]);
 			const [referenceError, setReferenceError] = react.useState(null);
+			// Optional first/last frame (FL2VA models; in-memory data URIs only).
+			const [firstFrameImg, setFirstFrameImg] = react.useState(null);
+			const [lastFrameImg, setLastFrameImg] = react.useState(null);
+			const [frameError, setFrameError] = react.useState(null);
 			const [submitting, setSubmitting] = react.useState(false);
 			const [submitError, setSubmitError] = react.useState(null);
 			const [note, setNote] = react.useState(null);
@@ -1920,6 +1938,8 @@ window.__ModuleLoader__.load({
 			const maxReferenceImages = typeof limits.maxReferenceImages === 'number' && limits.maxReferenceImages > 0 ? limits.maxReferenceImages : 4;
 			const maxImageDataUriChars = typeof limits.maxImageDataUriChars === 'number' && limits.maxImageDataUriChars > 0
 				? limits.maxImageDataUriChars : 2_621_440;
+			const maxFrameDataUriChars = typeof limits.maxFrameDataUriChars === 'number' && limits.maxFrameDataUriChars > 0
+				? limits.maxFrameDataUriChars : 700_000;
 			const maxOutputDirChars = typeof limits.maxOutputDirChars === 'number' && limits.maxOutputDirChars > 0
 				? limits.maxOutputDirChars : 1024;
 			const forModality = backends.filter((b) => Array.isArray(b.models) && b.models.some((m) => m.modality === modality));
@@ -1929,6 +1949,8 @@ window.__ModuleLoader__.load({
 				: [];
 			const selectedModel = models.find((m) => m.id === modelId) ?? null;
 			const supportsReferenceImages = selectedModel !== null && selectedModel.supportsReferenceImages === true;
+			const supportsFirstFrame = selectedModel !== null && selectedModel.supportsFirstFrame === true;
+			const supportsLastFrame = selectedModel !== null && selectedModel.supportsLastFrame === true;
 			const referenceLimit = Math.max(0, Math.min(
 				maxReferenceImages,
 				selectedModel !== null && typeof selectedModel.maxReferenceImages === 'number' && selectedModel.maxReferenceImages > 0
@@ -1970,8 +1992,8 @@ window.__ModuleLoader__.load({
 					), 12000);
 					if (!res || !res.ok) {
 						if (res && res.status === 403) {
+							setTokenStale(true);
 							setLoadError(t('wb.tokenStale'));
-							recoverStaleWorkbenchToken();
 							setLoading(false);
 							return;
 						}
@@ -2195,6 +2217,33 @@ window.__ModuleLoader__.load({
 				setReferenceImages((prev) => prev.filter((_, i) => i !== index));
 			};
 
+			const onFrameFile = (which, event) => {
+				setFrameError(null);
+				const input = event && event.target ? event.target : null;
+				const files = input && input.files ? Array.from(input.files) : [];
+				const file = files.length > 0 ? files[0] : null;
+				if (file === null) return;
+				const role = which === 'first' ? 'firstFrame' : 'lastFrame';
+				const supported = which === 'first' ? supportsFirstFrame : supportsLastFrame;
+				if (!supported) { setFrameError(t('wb.framesUnsupported')); return; }
+				const mime = String((file && file.type) ?? '');
+				if (!WB_REFERENCE_MIMES[mime]) { setFrameError(t('wb.frameBadType')); return; }
+				if (typeof file.size === 'number' && file.size > WB_REFERENCE_MAX_BYTES) { setFrameError(t('wb.frameTooLarge')); return; }
+				if (typeof FileReader !== 'function') { setFrameError(t('wb.frameReadError')); return; }
+				const reader = new FileReader();
+				reader.onload = () => {
+					const dataUri = typeof reader.result === 'string' ? reader.result : '';
+					if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(dataUri)) { setFrameError(t('wb.frameBadType')); return; }
+					if (dataUri.length > maxFrameDataUriChars) { setFrameError(t('wb.frameTooLarge')); return; }
+					const name = String((file && file.name) ?? 'image');
+					if (role === 'firstFrame') setFirstFrameImg({ name, dataUri });
+					else setLastFrameImg({ name, dataUri });
+				};
+				reader.onerror = () => setFrameError(t('wb.frameReadError'));
+				reader.readAsDataURL(file);
+				try { if (input) input.value = ''; } catch { /* some hosts lock the input value */ }
+			};
+
 			const submit = async () => {
 				setSubmitError(null);
 				setNote(null);
@@ -2202,6 +2251,8 @@ window.__ModuleLoader__.load({
 				if (prompt.trim() === '') { setSubmitError(t('wb.promptRequired')); return; }
 				if (selectedBackend === null || selectedModel === null) { setSubmitError(t('wb.pickModel')); return; }
 				if (referenceImages.length > 0 && !supportsReferenceImages) { setSubmitError(t('wb.refUnsupported')); return; }
+				if (firstFrameImg !== null && !supportsFirstFrame) { setSubmitError(t('wb.framesUnsupported')); return; }
+				if (lastFrameImg !== null && !supportsLastFrame) { setSubmitError(t('wb.framesUnsupported')); return; }
 				if (outputDir.length > maxOutputDirChars) { setSubmitError(t('wb.outputDir') + ': ' + String(maxOutputDirChars)); return; }
 				const body = {
 					backend: selectedBackend.id,
@@ -2221,6 +2272,8 @@ window.__ModuleLoader__.load({
 				}
 				if (outputDir.trim() !== '') body.outputDir = outputDir.trim();
 				if (referenceImages.length > 0) body.referenceImages = referenceImages.map((img) => img.dataUri);
+				if (firstFrameImg !== null) body.firstFrame = firstFrameImg.dataUri;
+				if (lastFrameImg !== null) body.lastFrame = lastFrameImg.dataUri;
 				setSubmitting(true);
 				try {
 					const res = await withTimeout(fetch(
@@ -2245,8 +2298,8 @@ window.__ModuleLoader__.load({
 				} catch (e) {
 					const msg = String((e && e.message) ?? e);
 					if (msg.includes('[E_UNAUTHORIZED]')) {
+						setTokenStale(true);
 						setSubmitError(t('wb.tokenStale'));
-						recoverStaleWorkbenchToken();
 					} else {
 						setSubmitError(msg);
 					}
@@ -2270,6 +2323,16 @@ window.__ModuleLoader__.load({
 
 			return jsx.jsxs('div', { 'data-panel': 'synthmedia-workbench', style: { ...styles.card, margin: 12 }, children: [
 				jsx.jsx('div', { style: styles.title, children: t('wb.tab') + ' — ' + t('wb.description') }),
+				tokenStale ? jsx.jsxs('div', { 'data-panel': 'synthmedia-wb-token-stale', style: { ...styles.note, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }, children: [
+					jsx.jsx('span', { children: t('wb.tokenStale') }),
+					jsx.jsx('button', {
+						type: 'button',
+						'data-action': 'synthmedia-wb-refresh-page',
+						style: styles.button,
+						onClick: () => refreshSynthmediaPage(),
+						children: t('wb.refreshPage'),
+					}, 'wb:refresh-page'),
+				] }) : null,
 				!available ? jsx.jsx('div', { style: styles.note, children: t('wb.degraded') }) : null,
 				available ? jsx.jsxs('div', { style: styles.row, children: [
 					jsx.jsx('span', { style: styles.desc, children: t('wb.modality') }),
@@ -2513,6 +2576,44 @@ window.__ModuleLoader__.load({
 					jsx.jsx('div', { style: styles.muted, children: defaultOutputDir !== ''
 						? t('wb.outputDirHint') + defaultOutputDir
 						: t('wb.outputDirPlaceholder') }),
+				] }) : null,
+
+				available && modality === 'video' && selectedModel !== null ? jsx.jsxs('div', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.framesTitle') }),
+					(supportsFirstFrame || supportsLastFrame) ? jsx.jsxs('div', { children: [
+						...(supportsFirstFrame ? [jsx.jsxs('div', { key: 'wb:first-frame', children: [
+							jsx.jsx('div', { style: styles.desc, children: t('wb.firstFrame') }),
+							jsx.jsx('input', {
+								'data-field': 'synthmedia-wb-firstframe-input',
+								type: 'file',
+								accept: 'image/jpeg,image/png,image/webp',
+								style: styles.input,
+								onChange: (e) => onFrameFile('first', e),
+							}),
+							firstFrameImg !== null ? jsx.jsxs('div', { style: styles.row, children: [
+								jsx.jsx('img', { src: firstFrameImg.dataUri, alt: firstFrameImg.name, style: { width: 56, height: 56, objectFit: 'cover', borderRadius: 6 } }),
+								jsx.jsx('code', { style: styles.meta, children: firstFrameImg.name }),
+								jsx.jsx('button', { type: 'button', 'data-action': 'synthmedia-wb-firstframe-remove', style: styles.btnGhost, onClick: () => setFirstFrameImg(null), children: t('wb.frameRemove') }),
+							] }) : null,
+						] }) ] : []),
+						...(supportsLastFrame ? [jsx.jsxs('div', { key: 'wb:last-frame', children: [
+							jsx.jsx('div', { style: styles.desc, children: t('wb.lastFrame') }),
+							jsx.jsx('input', {
+								'data-field': 'synthmedia-wb-lastframe-input',
+								type: 'file',
+								accept: 'image/jpeg,image/png,image/webp',
+								style: styles.input,
+								onChange: (e) => onFrameFile('last', e),
+							}),
+							lastFrameImg !== null ? jsx.jsxs('div', { style: styles.row, children: [
+								jsx.jsx('img', { src: lastFrameImg.dataUri, alt: lastFrameImg.name, style: { width: 56, height: 56, objectFit: 'cover', borderRadius: 6 } }),
+								jsx.jsx('code', { style: styles.meta, children: lastFrameImg.name }),
+								jsx.jsx('button', { type: 'button', 'data-action': 'synthmedia-wb-lastframe-remove', style: styles.btnGhost, onClick: () => setLastFrameImg(null), children: t('wb.frameRemove') }),
+							] }) : null,
+						] }) ] : []),
+						jsx.jsx('div', { style: styles.muted, children: t('wb.framesHint') }),
+						frameError !== null ? jsx.jsx('div', { style: styles.note, children: frameError }) : null,
+					] }) : jsx.jsx('div', { style: styles.muted, children: t('wb.framesUnsupported') }),
 				] }) : null,
 
 				available && selectedModel !== null ? jsx.jsxs('div', { style: styles.section, children: [

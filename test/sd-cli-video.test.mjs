@@ -195,3 +195,57 @@ test('setup validation: missing weights fail as E_OFFLINE_UNAVAILABLE with sakur
     (err) => err.code === 'E_MODALITY',
   );
 });
+
+test('first/last frames: argv gets -i/--end-img and files are materialized in spool', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const dir = await mkdtemp(join(tmpdir(), 'sdcli-video-frames-'));
+  for (const f of ['dm.gguf', 'te.gguf', 'vae.safetensors', 'avae.safetensors']) await writeFile(join(dir, f), 'x');
+  const bin = join(dir, 'sd-cli');
+  await writeFile(bin, 'x');
+  const children = [];
+  const spawnFn = (cmd, args) => { const c = fakeChild(); c.args = args; children.push(c); return c; };
+  const backend = createSdCliVideoBackend(cfgWith({
+    binary: bin,
+    diffusionModel: join(dir, 'dm.gguf'),
+    llm: join(dir, 'te.gguf'),
+    vae: join(dir, 'vae.safetensors'),
+    audioVae: join(dir, 'avae.safetensors'),
+    spoolDir: join(dir, 'spool'),
+    steps: 8, cfgScale: 1, diffusionFa: true,
+  }), { spawnFn });
+  const pngUri = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64');
+  const { remoteId } = await backend.create({
+    backend: 'local-h3-sakura', model: 'sakura-minimax-h3-uncensored-q4km', modality: 'video', prompt: 'x',
+    images: [{ role: 'first_frame', dataUri: pngUri }, { role: 'last_frame', dataUri: pngUri }],
+  }, new AbortController().signal);
+  assert.ok(remoteId.startsWith('sdcli-'));
+  const args = children[0].args;
+  const firstPath = args[args.indexOf('-i') + 1];
+  const lastPath = args[args.indexOf('--end-img') + 1];
+  assert.ok(firstPath.endsWith('frame-first.png'));
+  assert.ok(lastPath.endsWith('frame-last.png'));
+  assert.ok(existsSync(firstPath) && existsSync(lastPath), 'frame files written before spawn');
+  assert.deepEqual([...readFileSync(firstPath).subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+});
+
+test('first/last frames: reference_image is refused instead of dropped; presets declare capability', async () => {
+  const { MODEL_PRESETS } = await import('../lib/presets.js');
+  for (const id of ['sakura-minimax-h3-uncensored-q4km', 'sakura-minimax-h3-uncensored-q5km', 'sakura-minimax-h3-uncensored-q6k', 'sakura-minimax-h3-uncensored-q8', 'MiniMax-H3', 'MiniMax-H3-Highspeed', 'MiniMax-H3-Lite', 'MiniMax-H3-Max']) {
+    assert.equal(MODEL_PRESETS[id].firstFrame, true, `${id} firstFrame`);
+    assert.equal(MODEL_PRESETS[id].lastFrame, true, `${id} lastFrame`);
+  }
+  const dir = await mkdtemp(join(tmpdir(), 'sdcli-video-ref-'));
+  const bin = join(dir, 'sd-cli'); await writeFile(bin, 'x');
+  const backend = createSdCliVideoBackend(cfgWith({
+    binary: bin, diffusionModel: join(dir, 'dm.gguf'), spoolDir: join(dir, 'spool'),
+  }), { spawnFn: () => fakeChild() });
+  const pngUri = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64');
+  await writeFile(join(dir, 'dm.gguf'), 'x');
+  await assert.rejects(
+    backend.create({
+      backend: 'local-h3-sakura', model: 'sakura-minimax-h3-uncensored-q4km', modality: 'video', prompt: 'x',
+      images: [{ role: 'reference_image', dataUri: pngUri }],
+    }, new AbortController().signal),
+    (err) => err.code === 'E_REFERENCE_IMAGES',
+  );
+});
