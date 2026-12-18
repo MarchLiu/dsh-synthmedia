@@ -20,7 +20,7 @@
  */
 import { SynthError } from './errors.js';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Modality, ProtocolKind } from './types.js';
 import {
@@ -752,7 +752,9 @@ export function defaultConfig(overrides: Record<string, unknown> = {}): SynthMed
     // in this repo yet => liveVerified=false; the argv template follows the
     // model card's verified sd-cli vid_gen recipe.
     'local-h3-sakura': (() => {
-      const dataDir = str(overrides.dataDir, 'synthmedia-data');
+      // Absolute: sd-cli is spawned with the per-run spool directory as cwd,
+      // so relative weight paths would fail even after validateSetup passes.
+      const dataDir = resolve(str(overrides.dataDir, 'synthmedia-data'));
       const dl = `${dataDir.replace(/\/+$/, '')}/downloads`;
       const variant = (q: 'q4km' | 'q5km' | 'q6k' | 'q8') => ({
         diffusionModel: `${dl}/sakura-h3.fl2va-${q}.gguf.bin`,
@@ -781,7 +783,11 @@ export function defaultConfig(overrides: Record<string, unknown> = {}): SynthMed
         protocolVerified: true,
         liveVerified: false,
         sdcli: {
-          binary: process.env[ENV_DOC.sdCliBin] ?? 'sd-cli',
+          // Same binary fallback as the other local profiles: env override wins,
+          // then this checkout's verified sd-cli build, then PATH.
+          binary: process.env[ENV_DOC.sdCliBin] ?? (existsSync(join(repoRoot(), '.bench-qwen-image', 'sd-dist', 'sd-cli'))
+            ? join(repoRoot(), '.bench-qwen-image', 'sd-dist', 'sd-cli')
+            : 'sd-cli'),
           diffusionModel: variants['sakura-minimax-h3-uncensored-q4km'].diffusionModel,
           llm: variants['sakura-minimax-h3-uncensored-q4km'].llm,
           vae: variants['sakura-minimax-h3-uncensored-q4km'].vae,

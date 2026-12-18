@@ -762,6 +762,38 @@ Probes: `os.cpus/totalmem/arch/platform`、目标目录 `fs.statfs`、darwin
     权重默认路径是 `<dataDir>/downloads/sakura-h3.*.bin`，可通过
     `backends['local-h3-sakura'].sdcli` 覆盖；该路径尚未做真实端到端生成验证
     （`liveVerified: false`，仅单测 mock 进程覆盖）。
+  - **不用插件下载器时的 shell 下载方法**（适用于所有使用者；目录按你自己的
+    插件 dataDir 填写，**不要照抄某个人的项目路径**）。`dataDir` 可在配置页
+    「高级」里查看，配置页「离线 H3 模型下载」底部也会显示实际的下载目标目录；
+    默认值 `synthmedia-data` 是相对 `dsh web` 进程工作目录解析的（常见落在
+    `$HOME/.dsh/profiles/<profile>/synthmedia-data`，也可能在插件项目目录，
+    以你页面显示的为准）。下载文件名必须保持 `sakura-h3.*.bin`：
+
+    ```bash
+    # 改成你自己的插件数据目录（即配置页显示的 <dataDir>）
+    DATA_DIR="/path/to/your/synthmedia-data"
+    DL="$DATA_DIR/downloads"
+    mkdir -p "$DL" && cd "$DL"
+
+    # Q4_K_M 最小可用组合（约 33.5 GiB）：文本编码器 + FL2VA 去噪器 + 双 VAE
+    curl -fL -C - --retry 5 -o sakura-h3.textenc-uncensored-q4km.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/resolve/main/Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf"
+    curl -fL -C - --retry 5 -o sakura-h3.fl2va-q4km.gguf.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/Sakura-MiniMax-H3-FL2VA-Pruned-Q4_K_M-11.71GiB.gguf"
+    curl -fL -C - --retry 5 -o sakura-h3.video-vae.safetensors.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/minimax_h3_video_vae_fp16.safetensors"
+    curl -fL -C - --retry 5 -o sakura-h3.audio-vae.safetensors.bin \
+      "https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/minimax_h3_audio_vae_fp32.safetensors"
+
+    ls -lh "$DL"
+    ```
+
+    其他量化档把编码器/去噪器文件名里的 `q4km` 换成对应档位，并从对应仓库
+    取同名文件：`q5km`（`Q5_K_M-17.00GiB.gguf` / `Q5_K_M-13.78GiB.gguf`）、
+    `q6k`（`Q6_K-20.13GiB.gguf` / `Q6_K-15.42GiB.gguf`）、`q8`
+    （`Q8_0-25.60GiB.gguf` / `Q8_0-19.94GiB.gguf`）；两个 VAE 不变。
+    也可用插件清单 `/synthmedia dl start <id>` 或配置页「开始下载」完成同样
+    的下载与校验（条目带 HF LFS 字节数与 `sha256`）。
 - 旧版 `downloads.json` 加载时会**保留已有条目并追加新增的内置条目**（同 id
   不覆盖），因此升级后 `sakura-h3.*` 等新内置条目会自动出现在下载清单中。
 - 断点续传：字节先落 `<id>.bin.part`；重启任务时若存在合法 .part 则发
