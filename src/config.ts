@@ -19,6 +19,9 @@
  * @module
  */
 import { SynthError } from './errors.js';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Modality, ProtocolKind } from './types.js';
 import {
   PROTOCOL_ARK,
@@ -31,6 +34,7 @@ import {
   PROTOCOL_OPENAI_IMAGES,
   PROTOCOL_OPENAI_AUDIO_SPEECH,
   PROTOCOL_SD_CLI_IMAGE,
+  PROTOCOL_SD_CLI_VIDEO,
   PROTOCOLS,
   LEGACY_PROTOCOL_ALIASES,
   presetModels,
@@ -78,12 +82,40 @@ export interface SdCliProfile {
   readonly steps?: number;
   /** CFG scale (default 2.5 — the Qwen Image verified value). */
   readonly cfgScale?: number;
-  /** Flow shift (default 3 — the Qwen Image verified value). */
+  /**
+   * Flow shift. OPTIONAL: when neither the request nor the profile sets it,
+   * NO `--flow-shift` flag is emitted and sd-cli's own default (`auto`) is
+   * used. Profiles whose verified recipe needs an explicit value (e.g.
+   * `local-qwen-image` with 3) keep it; recipes verified without the flag
+   * (Qwen-Image-2.1 Uncensored: er_sde + simple, official recommendation)
+   * must not get one.
+   */
   readonly flowShift?: number;
   /** Sampler id (default 'euler'). */
   readonly samplingMethod?: string;
+  /**
+   * Denoiser sigma scheduler (`--scheduler`), e.g. `simple`. OPTIONAL: only
+   * emitted when the profile (or `req.options.scheduler`) names one, so
+   * profiles verified without the flag keep sd-cli's default.
+   */
+  readonly scheduler?: string;
   /** Static negative prompt merged when the request omits one. */
   readonly negativePrompt?: string;
+  /**
+   * LoRA directory passed as `--lora-model-dir`. A relative path is resolved
+   * against the diffusion model's directory (the spawn cwd is the per-run
+   * spool directory, so a bare relative path would never resolve).
+   */
+  readonly loraModelDir?: string;
+  /**
+   * LoRA file name inside `loraModelDir`. When set and the prompt does not
+   * already start with `<lora:`, the adapter prefixes
+   * `<lora:<name>:<strength>> ` to the prompt (the sd-cli LoRA tag syntax;
+   * a trailing `.safetensors` / `.gguf` / `.bin` is stripped from the tag).
+   */
+  readonly loraFile?: string;
+  /** LoRA tag strength (default 1.0). */
+  readonly loraStrength?: number;
   /**
    * Pass `--offload-to-cpu`. Default FALSE: measured on Apple Silicon unified
    * memory it is a pessimisation (+24 s and +9.3 GiB RSS on 1024²/20 steps).
@@ -92,8 +124,54 @@ export interface SdCliProfile {
   readonly offloadToCpu?: boolean;
   /** Extra verbatim argv entries appended before `-o` (escape hatch). */
   readonly extraArgs?: readonly string[];
+  /**
+   * Vision projector (mmproj) passed as `--llm_vision`. REQUIRED by the
+   * reference-image path (`--ref-image`) on Qwen-Image-2.1: sd-cli refuses the
+   * run with "missing reference image slots" when no vision weights are
+   * loaded. A configured path that does not exist fails the submit with
+   * `E_OFFLINE_UNAVAILABLE` (never a silent text-to-image run).
+   */
+  readonly visionModel?: string;
+  /**
+   * How a `reference_image` is wired onto argv:
+   * - `'ref'` (default) → `--ref-image <file>` (+ `--llm_vision`): the model's
+   *   own reference/edit conditioning — subject/style follows the image while
+   *   prompt + size still drive the composition. VERIFIED locally.
+   * - `'init'` → `--init-img <file> --strength <n>`: plain img2img (the
+   *   COMPOSITION follows the image). Only for profiles that ask for it.
+   */
+  readonly referenceMode?: 'ref' | 'init';
+  /**
+   * `--strength` used by `referenceMode: 'init'` (sd-cli's own default is
+   * 0.75, which is a NO-OP on the verified turbo recipe — the adapter always
+   * passes an explicit value when an init image is used).
+   */
+  readonly referenceStrength?: number;
+  /** Optional `--img-cfg-scale` (defaults to sd-cli's own = `--cfg-scale`). */
+  readonly imageCfgScale?: number;
   /** Spool directory root for runs (default '<dataDir>/sd-cli'). */
   readonly spoolDir?: string;
+  /** Video mode (sd-cli-video): standalone audio VAE (--audio-vae). */
+  readonly audioVae?: string;
+  /** Video mode: output fps (default 24). */
+  readonly fps?: number;
+  /** Video mode: default frame count when no durationSeconds is given. */
+  readonly videoFrames?: number;
+  /** Video mode: RNG backend (default 'cpu', as the H3 reference command). */
+  readonly rng?: string;
+  /** Video mode: pass --diffusion-fa (flash attention for the diffusion model). */
+  readonly diffusionFa?: boolean;
+  /**
+   * Video mode: per-model weight paths. Each model id picks its own quant
+   * pair (text encoder + denoiser + VAEs); a missing entry falls back to the
+   * profile-level diffusionModel/llm/vae/audioVae fields.
+   */
+  readonly modelFiles?: Readonly<Record<string, {
+    readonly diffusionModel: string;
+    readonly llm?: string;
+    readonly vae?: string;
+    readonly audioVae?: string;
+  }>>;
 }
 
 export interface BackendConfig {
@@ -212,8 +290,16 @@ export const ENV_DOC = {
   sdCliDiffusionModel: 'SYNTHMEDIA_SDCLI_DIFFUSION_MODEL',
   sdCliLlm: 'SYNTHMEDIA_SDCLI_LLM',
   sdCliVae: 'SYNTHMEDIA_SDCLI_VAE',
+  sdCliVision: 'SYNTHMEDIA_SDCLI_VISION',
   sdCliSpoolDir: 'SYNTHMEDIA_SDCLI_SPOOL_DIR',
   sdCliOffloadToCpu: 'SYNTHMEDIA_SDCLI_OFFLOAD_TO_CPU',
+  qwenUncensoredDir: 'SYNTHMEDIA_QWEN_UNCENSORED_DIR',
+  qwenUncensoredDiffusionModel: 'SYNTHMEDIA_QWEN_UNCENSORED_DIFFUSION_MODEL',
+  qwenUncensoredLlm: 'SYNTHMEDIA_QWEN_UNCENSORED_LLM',
+  qwenUncensoredVae: 'SYNTHMEDIA_QWEN_UNCENSORED_VAE',
+  qwenUncensoredVision: 'SYNTHMEDIA_QWEN_UNCENSORED_VISION',
+  qwenUncensoredLora4Dir: 'SYNTHMEDIA_QWEN_UNCENSORED_LORA4_DIR',
+  qwenUncensoredLora8Dir: 'SYNTHMEDIA_QWEN_UNCENSORED_LORA8_DIR',
   outputDir: OUTPUT_DIR_ENV,
 } as const;
 
@@ -239,6 +325,165 @@ function normalizeBase(v: unknown, id: string): string {
     throw new SynthError('E_CONFIG', `backend '${id}': baseUrl must be http(s)`, 'config');
   }
   return v.replace(/\/+$/, '');
+}
+
+/**
+ * Repository root of THIS plugin, derived from the module's own URL
+ * (`src/config.ts` in sources, `lib/config.js` when built) — never from
+ * `process.cwd()`, because the sd-cli adapter spawns children with the
+ * per-run spool directory as cwd and the host may run from anywhere.
+ */
+function repoRoot(): string {
+  return dirname(dirname(fileURLToPath(import.meta.url)));
+}
+
+/**
+ * Default binary + weight paths for the LOCAL Qwen-Image-2.1 Uncensored
+ * (ChatR Labs Omni) set. Everything is an ABSOLUTE path: the sd-cli adapter
+ * spawns with the per-run spool directory as cwd, so the relative paths used
+ * by the bench scripts (cwd = `models-uncensored`) would not resolve.
+ *
+ * Overrides are dedicated environment variables (names only) so they can
+ * never move the existing `local-qwen-image` weights
+ * (`SYNTHMEDIA_SDCLI_DIFFUSION_MODEL` / `_LLM` / `_VAE`).
+ *
+ * Vision projector (mmproj) resolution: the dedicated
+ * `SYNTHMEDIA_QWEN_UNCENSORED_VISION` wins; the generic
+ * `SYNTHMEDIA_SDCLI_VISION` is the fallback; with neither set the default
+ * path under the uncensored set is used only when that file exists. The
+ * generic variable never reaches `local-qwen-image` (that profile carries no
+ * `visionModel`).
+ *
+ * `env` / `root` / `exists` are injectable for tests only; production calls
+ * use `process.env`, `repoRoot()` and `existsSync`.
+ */
+export function uncensoredDefaults(opts: {
+  readonly env?: Record<string, string | undefined>;
+  readonly root?: string;
+  readonly exists?: (path: string) => boolean;
+} = {}): {
+  binary: string;
+  diffusionModel: string;
+  llm: string;
+  vae: string;
+  vision: string | undefined;
+  lora4Dir: string;
+  lora8Dir: string;
+} {
+  const env = opts.env ?? process.env;
+  const root = opts.root ?? repoRoot();
+  const exists = opts.exists ?? ((p: string): boolean => existsSync(p));
+  const dir = str(
+    env[ENV_DOC.qwenUncensoredDir],
+    join(root, '.bench-qwen-image', 'models-uncensored'),
+  );
+  const bundledBin = join(root, '.bench-qwen-image', 'sd-dist', 'sd-cli');
+  // The Qwen3-VL vision projector (mmproj). It is only a DEFAULT when the file
+  // is really there: a reference-image submit without vision weights would
+  // otherwise point at a missing file.
+  const visionDefault = join(dir, 'qwen3vl-gguf', 'mmproj-Qwen3VL-8B-Instruct-F16.gguf');
+  // Dedicated variable first, generic sd-cli variable as fallback.
+  const visionFromEnv = env[ENV_DOC.qwenUncensoredVision] ?? env[ENV_DOC.sdCliVision];
+  return {
+    // A bare `sd-cli` (PATH) is the fallback when this checkout carries no
+    // verified binary; validateSetup reports E_OFFLINE_UNAVAILABLE on submit.
+    binary: env[ENV_DOC.sdCliBin] ?? (exists(bundledBin) ? bundledBin : 'sd-cli'),
+    diffusionModel: str(
+      env[ENV_DOC.qwenUncensoredDiffusionModel],
+      join(dir, 'chatrlabs-omni', 'qwen-image-2.1-step90000-Q4_K_M.gguf'),
+    ),
+    llm: str(
+      env[ENV_DOC.qwenUncensoredLlm],
+      join(dir, 'qwen3vl-gguf', 'Qwen3VL-8B-Instruct-Q4_K_M.gguf'),
+    ),
+    vae: str(
+      env[ENV_DOC.qwenUncensoredVae],
+      join(dir, 'vae', 'comfy', 'qwen_image_2.1_vae_bf16.safetensors'),
+    ),
+    vision: visionFromEnv !== undefined
+      ? visionFromEnv
+      : (exists(visionDefault) ? visionDefault : undefined),
+    lora4Dir: str(env[ENV_DOC.qwenUncensoredLora4Dir], join(dir, 'chatrlabs-omni')),
+    lora8Dir: str(env[ENV_DOC.qwenUncensoredLora8Dir], join(dir, 'chatrlabs-lora')),
+  };
+}
+
+/**
+ * Files this checkout already carries for the OFFICIAL Qwen Image recipe
+ * (`.bench-qwen-image/…`): the pinned sd-cli build and the QuantStack
+ * Q4_K_M weights the downloads manifest targets. Used ONLY as a fallback when
+ * the file exists — never downloaded, never a network call.
+ */
+const LOCAL_QWEN_BENCH_FILES = {
+  binary: ['.bench-qwen-image', 'sd-dist', 'sd-cli'],
+  diffusionModel: ['.bench-qwen-image', 'models', 'Qwen_Image-Q4_K_M.gguf'],
+  llm: ['.bench-qwen-image', 'models', 'Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf'],
+  vae: ['.bench-qwen-image', 'models', 'qwen_image_vae.safetensors'],
+} as const;
+
+/** Resolved defaults of the built-in `local-qwen-image` profile. */
+export interface LocalQwenDefaults {
+  readonly binary: string;
+  readonly diffusionModel: string;
+  readonly llm: string;
+  readonly vae: string;
+}
+
+/**
+ * Binary + weight defaults of the built-in `local-qwen-image` profile.
+ *
+ * Resolution order — no download, no network, no cwd dependence for the
+ * bench fallback (`repoRoot()` is derived from this module's own URL):
+ *   1. the documented environment variable — always wins, even for an
+ *      existing file (identical to the previous `process.env[…] ?? default`);
+ *   2. the plugin's own download directory — when the file EXISTS the
+ *      previous default path is kept verbatim;
+ *   3. a file that already sits inside this checkout's bench directory — used
+ *      only when it exists;
+ *   4. the previous default path, so a missing weight still fails at submit
+ *      with `E_OFFLINE_UNAVAILABLE` instead of pointing somewhere random.
+ *
+ * `env` / `root` / `exists` are injectable for tests only; production calls
+ * use `process.env`, `repoRoot()` and `existsSync`.
+ */
+export function resolveLocalQwenDefaults(opts: {
+  readonly dataDir: string;
+  readonly env?: Record<string, string | undefined>;
+  readonly root?: string;
+  readonly exists?: (path: string) => boolean;
+}): LocalQwenDefaults {
+  const env = opts.env ?? process.env;
+  const root = opts.root ?? repoRoot();
+  const exists = opts.exists ?? ((p: string): boolean => existsSync(p));
+  const dl = `${opts.dataDir.replace(/\/+$/, '')}/downloads`;
+  const bench = (parts: readonly string[]): string => join(root, ...parts);
+  const weight = (envName: string, download: string, parts: readonly string[]): string => {
+    const fromEnv = env[envName];
+    if (fromEnv !== undefined) return fromEnv;
+    if (exists(download)) return download;
+    const inBench = bench(parts);
+    return exists(inBench) ? inBench : download;
+  };
+  const binaryFromEnv = env[ENV_DOC.sdCliBin];
+  const bundledBin = bench(LOCAL_QWEN_BENCH_FILES.binary);
+  return {
+    binary: binaryFromEnv !== undefined ? binaryFromEnv : (exists(bundledBin) ? bundledBin : 'sd-cli'),
+    diffusionModel: weight(
+      ENV_DOC.sdCliDiffusionModel,
+      `${dl}/qwen-image.diffusion-q4km.gguf.bin`,
+      LOCAL_QWEN_BENCH_FILES.diffusionModel,
+    ),
+    llm: weight(
+      ENV_DOC.sdCliLlm,
+      `${dl}/qwen-image.textenc-qwen25vl-q4km.gguf.bin`,
+      LOCAL_QWEN_BENCH_FILES.llm,
+    ),
+    vae: weight(
+      ENV_DOC.sdCliVae,
+      `${dl}/qwen-image.vae.safetensors.bin`,
+      LOCAL_QWEN_BENCH_FILES.vae,
+    ),
+  };
 }
 
 /**
@@ -373,7 +618,9 @@ export function defaultConfig(overrides: Record<string, unknown> = {}): SynthMed
     // baseUrl is an unused placeholder: this protocol spawns a process.
     'local-qwen-image': (() => {
       const dataDir = str(overrides.dataDir, 'synthmedia-data');
-      const dl = `${dataDir.replace(/\/+$/, '')}/downloads`;
+      // env → an existing download-directory file → an existing file in this
+      // checkout's bench directory → the previous default path.
+      const d = resolveLocalQwenDefaults({ dataDir });
       return {
         id: 'local-qwen-image',
         protocol: PROTOCOL_SD_CLI_IMAGE,
@@ -391,10 +638,10 @@ export function defaultConfig(overrides: Record<string, unknown> = {}): SynthMed
         protocolVerified: true,
         liveVerified: true,
         sdcli: {
-          binary: process.env[ENV_DOC.sdCliBin] ?? 'sd-cli',
-          diffusionModel: process.env[ENV_DOC.sdCliDiffusionModel] ?? `${dl}/qwen-image.diffusion-q4km.gguf.bin`,
-          llm: process.env[ENV_DOC.sdCliLlm] ?? `${dl}/qwen-image.textenc-qwen25vl-q4km.gguf.bin`,
-          vae: process.env[ENV_DOC.sdCliVae] ?? `${dl}/qwen-image.vae.safetensors.bin`,
+          binary: d.binary,
+          diffusionModel: d.diffusionModel,
+          llm: d.llm,
+          vae: d.vae,
           spoolDir: process.env[ENV_DOC.sdCliSpoolDir] ?? `${dataDir.replace(/\/+$/, '')}/sd-cli`,
           offloadToCpu: process.env[ENV_DOC.sdCliOffloadToCpu] === '1',
           steps: 20,
@@ -403,6 +650,153 @@ export function defaultConfig(overrides: Record<string, unknown> = {}): SynthMed
           samplingMethod: 'euler',
         },
         ...(raw?.['local-qwen-image'] ?? {}),
+      } as BackendConfig;
+    })(),
+    // ---- Qwen-Image-2.1 Uncensored (ChatR Labs Omni) on the SAME local
+    // stable-diffusion.cpp sidecar (`sd-cli-image`, process adapter, no
+    // network, no credential). Three built-in profiles = three VERIFIED
+    // workflows, each with its own model id so the workbench can offer them
+    // as explicit choices:
+    //   local-qwen-image-uncensored         → official recipe: 35 steps,
+    //       CFG 5.0, er_sde + simple, negative prompt " " (single space)
+    //   local-qwen-image-uncensored-turbo4  → 4-step Turbo LoRA, CFG 1.0
+    //   local-qwen-image-uncensored-turbo8  → 8-step Turbo LoRA, CFG 1.0
+    // None of them passes `--flow-shift` (sd-cli default `auto` is what the
+    // verified runs used) and none uses `--offload-to-cpu`.
+    // Measured on Apple M3 Max / 128 GiB, sd master-1248-c48ce01 (Metal):
+    // 512² turbo4 18.1 s, 512² turbo8 27.9 s, 512² main-35 176.6 s (throttled;
+    // ≈107 s cold), 1024² turbo4 43.8 s, 1024² turbo8 98.5 s, 1024² main-35
+    // 859.5 s (throttled; ≈529 s cold) — hence timeoutMs 40 min.
+    // ONE reference image per request is supported (locally verified
+    // 2026-12-18): `--ref-image <file> --llm_vision <Qwen3-VL mmproj>`, i.e.
+    // `sdcli.visionModel` + the `referenceImages` capability of the three
+    // presets. sd-cli refuses `--ref-image` without vision weights, so a
+    // deployment without the mmproj can never silently degrade a reference
+    // submit into a text-only run.
+    ...(() => {
+      const d = uncensoredDefaults();
+      const dataDir = str(overrides.dataDir, 'synthmedia-data');
+      const spoolDir = process.env[ENV_DOC.sdCliSpoolDir] ?? `${dataDir.replace(/\/+$/, '')}/sd-cli`;
+      const profile = (id: string, model: string, sdcli: SdCliProfile): BackendConfig => ({
+        id,
+        protocol: PROTOCOL_SD_CLI_IMAGE,
+        model,
+        models: [model],
+        modalities: ['image'],
+        baseUrl: 'http://127.0.0.1', // unused placeholder — no network surface
+        authStyle: 'none',
+        online: false,
+        timeoutMs: 2_400_000,
+        pollIntervalMs: 3_000,
+        protocolVerified: true,
+        // A real local run through this exact argv template succeeded on the
+        // pinned sd build (see README + .bench-qwen-image/models-uncensored).
+        liveVerified: true,
+        sdcli,
+        ...(raw?.[id] ?? {}),
+      } as BackendConfig);
+      return {
+        'local-qwen-image-uncensored': profile('local-qwen-image-uncensored', 'qwen-image-2.1-uncensored', {
+          binary: d.binary,
+          diffusionModel: d.diffusionModel,
+          llm: d.llm,
+          vae: d.vae,
+          ...(d.vision !== undefined ? { visionModel: d.vision } : {}),
+          spoolDir,
+          steps: 35,
+          cfgScale: 5.0,
+          samplingMethod: 'er_sde',
+          scheduler: 'simple',
+          negativePrompt: ' ',
+        }),
+        'local-qwen-image-uncensored-turbo4': profile('local-qwen-image-uncensored-turbo4', 'qwen-image-2.1-uncensored-turbo4', {
+          binary: d.binary,
+          diffusionModel: d.diffusionModel,
+          llm: d.llm,
+          vae: d.vae,
+          ...(d.vision !== undefined ? { visionModel: d.vision } : {}),
+          spoolDir,
+          steps: 4,
+          cfgScale: 1.0,
+          samplingMethod: 'er_sde',
+          scheduler: 'simple',
+          loraModelDir: d.lora4Dir,
+          loraFile: 'chatrlabs-omni-turbo-4step-fp32.safetensors',
+          loraStrength: 1.0,
+        }),
+        'local-qwen-image-uncensored-turbo8': profile('local-qwen-image-uncensored-turbo8', 'qwen-image-2.1-uncensored-turbo8', {
+          binary: d.binary,
+          diffusionModel: d.diffusionModel,
+          llm: d.llm,
+          vae: d.vae,
+          ...(d.vision !== undefined ? { visionModel: d.vision } : {}),
+          spoolDir,
+          steps: 8,
+          cfgScale: 1.0,
+          samplingMethod: 'er_sde',
+          scheduler: 'simple',
+          loraModelDir: d.lora8Dir,
+          loraFile: 'chatrlabs-omni-turbo-8step-fp32.safetensors',
+          loraStrength: 1.0,
+        }),
+      };
+    })(),
+    // ---- Sakura MiniMax-H3 Uncensored GGUF on the LOCAL stable-diffusion.cpp
+    // video sidecar (`sd-cli -M vid_gen`, process adapter, no network).
+    // Optional built-in community model: uncensored text encoder from
+    // webmp3/Sakura-MiniMax-H3-Uncensored-GGUF paired quant-for-quant with the
+    // pruned FL2VA GGUF denoiser + VAEs from webmp3/Sakura-MiniMax-H3-GGUF.
+    // Weight paths default to the downloads manifest targets
+    // (<dataDir>/downloads/sakura-h3.*.bin); all four quant presets are
+    // selectable via the profile's models list. No live run has been performed
+    // in this repo yet => liveVerified=false; the argv template follows the
+    // model card's verified sd-cli vid_gen recipe.
+    'local-h3-sakura': (() => {
+      const dataDir = str(overrides.dataDir, 'synthmedia-data');
+      const dl = `${dataDir.replace(/\/+$/, '')}/downloads`;
+      const variant = (q: 'q4km' | 'q5km' | 'q6k' | 'q8') => ({
+        diffusionModel: `${dl}/sakura-h3.fl2va-${q}.gguf.bin`,
+        llm: `${dl}/sakura-h3.textenc-uncensored-${q}.gguf.bin`,
+        vae: `${dl}/sakura-h3.video-vae.safetensors.bin`,
+        audioVae: `${dl}/sakura-h3.audio-vae.safetensors.bin`,
+      });
+      const variants = {
+        'sakura-minimax-h3-uncensored-q4km': variant('q4km'),
+        'sakura-minimax-h3-uncensored-q5km': variant('q5km'),
+        'sakura-minimax-h3-uncensored-q6k': variant('q6k'),
+        'sakura-minimax-h3-uncensored-q8': variant('q8'),
+      };
+      const models = Object.keys(variants);
+      return {
+        id: 'local-h3-sakura',
+        protocol: PROTOCOL_SD_CLI_VIDEO,
+        model: models[0]!,
+        models,
+        modalities: ['video'],
+        baseUrl: 'http://127.0.0.1', // unused placeholder — no network surface
+        authStyle: 'none',
+        online: false,
+        timeoutMs: 1_800_000,
+        pollIntervalMs: 3_000,
+        protocolVerified: true,
+        liveVerified: false,
+        sdcli: {
+          binary: process.env[ENV_DOC.sdCliBin] ?? 'sd-cli',
+          diffusionModel: variants['sakura-minimax-h3-uncensored-q4km'].diffusionModel,
+          llm: variants['sakura-minimax-h3-uncensored-q4km'].llm,
+          vae: variants['sakura-minimax-h3-uncensored-q4km'].vae,
+          audioVae: variants['sakura-minimax-h3-uncensored-q4km'].audioVae,
+          spoolDir: process.env[ENV_DOC.sdCliSpoolDir] ?? `${dataDir.replace(/\/+$/, '')}/sd-cli`,
+          offloadToCpu: process.env[ENV_DOC.sdCliOffloadToCpu] === '1',
+          steps: 8,
+          cfgScale: 1.0,
+          fps: 24,
+          videoFrames: 22,
+          rng: 'cpu',
+          diffusionFa: true,
+          modelFiles: variants,
+        },
+        ...(raw?.['local-h3-sakura'] ?? {}),
       } as BackendConfig;
     })(),
     'zgci-h3': {
@@ -926,6 +1320,11 @@ export function validateBackend(b: BackendConfig): void {
     case 'sd-cli-image':
       if (!b.sdcli || typeof b.sdcli.diffusionModel !== 'string' || b.sdcli.diffusionModel.length === 0) {
         throw new SynthError('E_CONFIG', `backend '${b.id}': sd-cli-image requires sdcli.diffusionModel`, b.id);
+      }
+      break;
+    case 'sd-cli-video':
+      if (!b.sdcli || typeof b.sdcli.diffusionModel !== 'string' || b.sdcli.diffusionModel.length === 0) {
+        throw new SynthError('E_CONFIG', `backend '${b.id}': sd-cli-video requires sdcli.diffusionModel`, b.id);
       }
       break;
     default:

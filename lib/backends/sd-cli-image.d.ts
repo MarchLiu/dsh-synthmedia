@@ -45,11 +45,18 @@ export declare function parseSdCliSize(size: string | undefined): {
     height: number;
 };
 /**
+ * Absolute `--lora-model-dir` value. A relative profile path resolves against
+ * the diffusion model's directory (weights live next to their LoRAs); the
+ * child is spawned with the per-run spool directory as cwd, so a bare
+ * relative path would never resolve there.
+ */
+export declare function resolveLoraModelDir(profile: SdCliProfile): string | undefined;
+/**
  * Build the sd-cli argv for one generation. Order is stable so tests assert
  * exact templates; the mode is sd-cli's default `img_gen` (never passed
  * explicitly, and never user-controllable — this adapter is image-only).
  */
-export declare function buildSdCliArgv(profile: SdCliProfile, req: GenerationRequest, outPath: string): string[];
+export declare function buildSdCliArgv(profile: SdCliProfile, req: GenerationRequest, outPath: string, referencePaths?: readonly string[]): string[];
 export declare function createSdCliImageBackend(cfg: BackendConfig, opts?: {
     spawnFn?: SdCliSpawn;
 }): GenerationBackend;

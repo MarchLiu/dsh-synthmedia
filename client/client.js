@@ -164,6 +164,88 @@ window.__ModuleLoader__.load({
 			'view.dlRunning': '下载中…每 3 秒自动刷新',
 			'view.verdict': '离线 H3 可行性',
 			'view.verdictFull': '充足', 'view.verdictTight': '勉强', 'view.verdictNo': '不足',
+			// 「工作台」conversation tab (direct GUI submit, no agent round-trip).
+			'wb.tab': '工作台',
+			'wb.description': '选图像/视频模型、填提示词与参数，直接提交生成并在本页查看进度与产物（任务归属当前会话）。',
+			'wb.degraded': '工作台接口不可用：宿主未注入页面令牌，或新路由尚未注册。请重启 DSH 宿主并硬刷新浏览器后重试。',
+			'wb.loading': '加载模型清单…',
+			'wb.loadError': '模型清单读取失败：',
+			'wb.reload': '重新加载清单',
+			'wb.modality': '模态',
+			'wb.modality.image': '图像',
+			'wb.modality.video': '视频',
+			'wb.backend': '后端 / Provider',
+			'wb.model': '模型',
+			'wb.prompt': '提示词（必填）',
+			'wb.promptPlaceholder': '主体 + 风格 + 光线 + 构图…',
+			'wb.negativePrompt': '负面提示词（可选）',
+			'wb.size': '尺寸 / 分辨率',
+			'wb.sizeHint': '建议值来自模型能力；也可填像素尺寸（如 1280x720）。',
+			'wb.duration': '时长（秒）',
+			'wb.durationHint': '按模型能力限制；留空用后端默认。',
+			'wb.seed': '随机种子（可选）',
+			'wb.submit': '生成',
+			'wb.submitting': '提交中…',
+			'wb.submitted': '已提交任务',
+			'wb.recent': '本会话最近提交',
+			'wb.submitError': '提交失败：',
+			'wb.promptRequired': '请先填写提示词。',
+			'wb.pickModel': '请选择后端与模型。',
+			'wb.noModels': '该模态下没有可用模型（请到配置页启用 Provider/模型）。',
+			'wb.submitBlocked': '该后端未通过提交闸（协议未验证或已封锁真实提交），只能查看，不能提交。',
+			'wb.notes': '模型说明',
+			'wb.status': '状态',
+			'wb.progress': '进度',
+			'wb.elapsed': '耗时',
+			'wb.refreshJob': '刷新状态',
+			'wb.cancel': '取消任务',
+			'wb.cancelling': '取消中…',
+			'wb.cancelled': '已请求取消。',
+			'wb.pollError': '任务状态读取失败：',
+			'wb.jobMissing': '任务未出现在本会话的任务列表里（可能尚未落盘或已被清理）。',
+			'wb.artifacts': '产物',
+			'wb.download': '下载',
+			'wb.open': '新窗口打开',
+			'wb.noArtifactRoute': '宿主未提供产物路由，无法内联预览；请到任务列表复制路径。',
+			'wb.costNote': '真实提交按模型计费；视频建议先用短时长 / 720p 试跑。',
+			'wb.default': '默认',
+			'wb.rank': '优先级第 {n} 位',
+			'wb.eco': '生态',
+			'wb.outputDir': '输出目录（可选）',
+			'wb.outputDirPlaceholder': '留空使用默认输出目录',
+			'wb.outputDirHint': '默认目录：',
+			'wb.outputDirActual': '实际输出目录',
+			'wb.refImages': '参考图（可选）',
+			'wb.refHint': '仅 JPEG / PNG / WebP，最多 {n} 张；参考图只保存在内存里，刷新页面后需重新选择。',
+			'wb.refAdd': '选择图片',
+			'wb.refRemove': '移除',
+			'wb.refUnsupported': '该模型不支持参考图（仍可正常文生图 / 文生视频）。',
+			'wb.refLimit': '参考图最多 {n} 张。',
+			'wb.refBadType': '仅支持 JPEG / PNG / WebP 图片。',
+			'wb.refTooLarge': '图片过大，请换一张较小的图片。',
+			'wb.refReadError': '读取图片失败，请重试。',
+			'wb.cleanup': '清理产物',
+			'wb.cleanupPlanning': '正在统计…',
+			'wb.cleanupTitle': '确认清理产物',
+			'wb.cleanupPlan': '{jobs} 个任务 / {files} 个文件 / 约 {size}',
+			'wb.cleanupScope': '范围',
+			'wb.cleanupScopeAll': '全部历史（含其它会话）',
+			'wb.cleanupScopeSession': '本会话',
+			'wb.cleanupScopeJob': '当前任务',
+			'wb.cleanupIrreversible': '此操作不可撤销；需要保留的产物请先下载保存。',
+			'wb.cleanupDeleteRecords': '保留任务记录（只删产物文件）',
+			'wb.cleanupPlanRecords': '将删除 {n} 条任务记录（含 job.json 与索引指针）',
+			'wb.cleanupPlanKeepRecords': '仅删除产物文件，任务记录会保留',
+			'wb.cleanupConfirm': '确认清理（{n} 个任务）',
+			'wb.cleanupCancel': '取消',
+			'wb.cleanupRunning': '清理中…',
+			'wb.cleanupError': '清理失败：',
+			'wb.cleanupDone': '已清理 {files} 个文件，共 {size}',
+			'wb.cleanupDoneRecords': '已删除 {records} 条任务记录',
+			'wb.cleanupSkipped': '跳过 {n} 项：{reasons}',
+			'wb.cleanupNone': '没有可清理的任务。',
+			'wb.cleanupNoJob': '当前没有选中的任务。',
+			'wb.cleanupRouteUnavailable': '清理接口不可用：宿主尚未加载新路由，请重启 DSH 宿主并硬刷新浏览器后重试',
 			'jobs.title': '生成任务',
 			'tab.description': '当前会话正在生成的媒体任务：进度、耗时、错误与产物。',
 			'jobs.empty': '当前会话没有生成任务。用 synthmedia_generate 工具发起生成后，这里会显示进度（页签可见时自动刷新）。',
@@ -293,6 +375,88 @@ window.__ModuleLoader__.load({
 			'view.dlRunning': 'Downloading… auto-refresh every 3s',
 			'view.verdict': 'Offline H3 feasibility',
 			'view.verdictFull': 'sufficient', 'view.verdictTight': 'tight', 'view.verdictNo': 'insufficient',
+			// 「工作台」conversation tab (direct GUI submit, no agent round-trip).
+			'wb.tab': 'Workbench',
+			'wb.description': 'Pick an image/video model, type a prompt, submit directly and watch progress and artifacts here (the job is owned by this session).',
+			'wb.degraded': 'Workbench endpoints unavailable: the host injected no page token, or the new routes are not registered yet. Restart the DSH host and hard-refresh the browser.',
+			'wb.loading': 'Loading model inventory…',
+			'wb.loadError': 'Failed to read the model inventory: ',
+			'wb.reload': 'Reload inventory',
+			'wb.modality': 'Modality',
+			'wb.modality.image': 'Image',
+			'wb.modality.video': 'Video',
+			'wb.backend': 'Backend / provider',
+			'wb.model': 'Model',
+			'wb.prompt': 'Prompt (required)',
+			'wb.promptPlaceholder': 'subject + style + light + composition…',
+			'wb.negativePrompt': 'Negative prompt (optional)',
+			'wb.size': 'Size / resolution',
+			'wb.sizeHint': 'Suggestions come from the model capabilities; a pixel size such as 1280x720 is accepted too.',
+			'wb.duration': 'Duration (seconds)',
+			'wb.durationHint': 'Bounded by the model capabilities; leave empty for the backend default.',
+			'wb.seed': 'Seed (optional)',
+			'wb.submit': 'Generate',
+			'wb.submitting': 'Submitting…',
+			'wb.submitted': 'Submitted job',
+			'wb.recent': 'Recent submissions in this session',
+			'wb.submitError': 'Submit failed: ',
+			'wb.promptRequired': 'Type a prompt first.',
+			'wb.pickModel': 'Pick a backend and a model.',
+			'wb.noModels': 'No model serves this modality (enable a provider/model on the settings page).',
+			'wb.submitBlocked': 'This backend is not past the submit gate (protocol unverified or real submit blocked): read-only, submission disabled.',
+			'wb.notes': 'Model notes',
+			'wb.status': 'Status',
+			'wb.progress': 'Progress',
+			'wb.elapsed': 'Elapsed',
+			'wb.refreshJob': 'Refresh status',
+			'wb.cancel': 'Cancel job',
+			'wb.cancelling': 'Cancelling…',
+			'wb.cancelled': 'Cancellation requested.',
+			'wb.pollError': 'Failed to read the job status: ',
+			'wb.jobMissing': 'The job is not in this session\'s job list (not persisted yet, or already pruned).',
+			'wb.artifacts': 'Artifacts',
+			'wb.download': 'Download',
+			'wb.open': 'Open in a new tab',
+			'wb.noArtifactRoute': 'The host serves no artifact route, so inline preview is unavailable; copy the path from the job list.',
+			'wb.costNote': 'Real submissions are billed per model; for video start with a short duration / 720p.',
+			'wb.default': 'default',
+			'wb.rank': 'rank #{n}',
+			'wb.eco': 'ecosystem',
+			'wb.outputDir': 'Output directory (optional)',
+			'wb.outputDirPlaceholder': 'leave empty for the default output directory',
+			'wb.outputDirHint': 'Default directory: ',
+			'wb.outputDirActual': 'Actual output directory',
+			'wb.refImages': 'Reference images (optional)',
+			'wb.refHint': 'JPEG / PNG / WebP only, at most {n}; reference images stay in memory and must be picked again after a reload.',
+			'wb.refAdd': 'Choose images',
+			'wb.refRemove': 'Remove',
+			'wb.refUnsupported': 'This model does not support reference images (plain text-to-image / text-to-video still works).',
+			'wb.refLimit': 'At most {n} reference images.',
+			'wb.refBadType': 'Only JPEG / PNG / WebP images are accepted.',
+			'wb.refTooLarge': 'The image is too large; pick a smaller one.',
+			'wb.refReadError': 'Failed to read the image; try again.',
+			'wb.cleanup': 'Clear artifacts',
+			'wb.cleanupPlanning': 'Counting…',
+			'wb.cleanupTitle': 'Confirm artifact cleanup',
+			'wb.cleanupPlan': '{jobs} job(s) / {files} file(s) / about {size}',
+			'wb.cleanupScope': 'Scope',
+			'wb.cleanupScopeAll': 'All history (including other sessions)',
+			'wb.cleanupScopeSession': 'This session',
+			'wb.cleanupScopeJob': 'Current job',
+			'wb.cleanupIrreversible': 'This action cannot be undone; download and save anything you want to keep first.',
+			'wb.cleanupDeleteRecords': 'Keep job records (delete artifact files only)',
+			'wb.cleanupPlanRecords': '{n} job record(s) will be deleted (job.json + index pointer)',
+			'wb.cleanupPlanKeepRecords': 'Artifact files only; job records are kept',
+			'wb.cleanupConfirm': 'Confirm cleanup ({n} job(s))',
+			'wb.cleanupCancel': 'Cancel',
+			'wb.cleanupRunning': 'Clearing…',
+			'wb.cleanupError': 'Cleanup failed: ',
+			'wb.cleanupDone': 'Cleared {files} file(s), {size} in total',
+			'wb.cleanupDoneRecords': 'deleted {records} job record(s)',
+			'wb.cleanupSkipped': 'Skipped {n} item(s): {reasons}',
+			'wb.cleanupNone': 'No jobs to clear.',
+			'wb.cleanupNoJob': 'No job is selected.',
+			'wb.cleanupRouteUnavailable': 'Cleanup endpoint unavailable: the host has not loaded the new route yet. Restart DSH and hard-refresh the browser, then retry.',
 			'jobs.title': 'Generation jobs',
 			'tab.description': 'Media generation jobs of this session: progress, elapsed time, errors and artifacts.',
 			'jobs.empty': 'No generation jobs in this session yet. Start one with the synthmedia_generate tool and its progress appears here (refreshed while the tab is visible).',
@@ -324,6 +488,7 @@ window.__ModuleLoader__.load({
 			'openai-video-compatible', 'videogen-task-api', 'minimax-video-compatible',
 			'volcengine-ark-compatible', 'openai-chat-compatible',
 			'dashscope-wan-compatible', 'google-genmedia-compatible', 'openai-images-compatible',
+			'sd-cli-video', 'sd-cli-image',
 		];
 		const ECOSYSTEM_PROTOCOL = {
 			'volcengine-seedance': 'volcengine-ark-compatible',
@@ -1507,7 +1672,11 @@ window.__ModuleLoader__.load({
 		const VERDICT_STYLE = { '充足': '#3fb950', '勉强': '#d29922', '不足': '#f85149' };
 
 		function MediaView(props) {
-			const { sessionId, execute, t } = props;
+			// `jobsEndpoint` and `t` come from the slot inject (see apply()): the
+			// view used to read a free `jobsEndpoint` that only exists inside
+			// apply(), which threw a ReferenceError at render time.
+			const { sessionId, execute, jobsEndpoint } = props;
+			const t = typeof props.t === 'function' ? props.t : fallbackT;
 			const [snapshot, setSnapshot] = react.useState(null);
 			const [detectText, setDetectText] = react.useState(null);
 			const [assessment, setAssessment] = react.useState(null);
@@ -1613,6 +1782,834 @@ window.__ModuleLoader__.load({
 				] }),
 			] });
 		}
+
+		//#region workbench (direct GUI submit: prompt → job → artifacts)
+		// The「工作台」surface: pick an image/video model, type a prompt, submit
+		// straight to POST /synthmedia/api/generate (token-gated, session-owned
+		// job) and watch the job until it settles — no agent round-trip. The
+		// inventory comes from GET /synthmedia/api/workbench; progress polls the
+		// SAME token-gated jobs endpoint the JobsPanel uses (a plain GET, so no
+		// command/run + command/done pair is written into the session log).
+		const WB_DRAFT_KEY = 'dsh-synthmedia:workbench-draft';
+		const WB_ACTIVE_STATUS = { running: true, queued: true };
+		/** Reference images are inlined as data URIs; only these types pass. */
+		const WB_REFERENCE_MIMES = { 'image/jpeg': true, 'image/png': true, 'image/webp': true };
+		/** Client-side ceiling (the server re-validates against its own limits). */
+		const WB_REFERENCE_MAX_BYTES = 1_900_000;
+
+		/** Local draft (prompt + params + last job) — storage failures degrade. */
+		function readWorkbenchDraft() {
+			try {
+				if (typeof localStorage === 'undefined') return {};
+				const raw = localStorage.getItem(WB_DRAFT_KEY);
+				if (typeof raw !== 'string' || raw === '') return {};
+				const parsed = JSON.parse(raw);
+				return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+			} catch { return {}; }
+		}
+
+		function writeWorkbenchDraft(draft) {
+			try {
+				if (typeof localStorage === 'undefined') return;
+				localStorage.setItem(WB_DRAFT_KEY, JSON.stringify(draft));
+			} catch { /* private mode / quota: the in-memory draft still works */ }
+		}
+
+		/** Locale fallback when a degraded host hands the view no bound translator. */
+		function fallbackT(key) {
+			if (typeof zh[key] === 'string') return zh[key];
+			if (typeof en[key] === 'string') return en[key];
+			return key;
+		}
+
+		function workbenchT(props) {
+			return typeof props.t === 'function' ? props.t : fallbackT;
+		}
+
+		/** Human size for the cleanup plan/result (B / KB / MB, one decimal). */
+		function fmtBytes(n) {
+			const v = Number(n);
+			if (!Number.isFinite(v) || v < 0) return '—';
+			if (v < 1024) return String(Math.round(v)) + ' B';
+			if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
+			return (v / (1024 * 1024)).toFixed(1) + ' MB';
+		}
+
+		function WorkbenchView(props) {
+			const t = workbenchT(props);
+			const sessionId = typeof props.sessionId === 'string' ? props.sessionId : '';
+			const workbenchEndpoint = typeof props.workbenchEndpoint === 'string' ? props.workbenchEndpoint : '';
+			const generateEndpoint = typeof props.generateEndpoint === 'string' ? props.generateEndpoint : '';
+			const jobsEndpoint = typeof props.jobsEndpoint === 'string' ? props.jobsEndpoint : '';
+			const cleanupEndpoint = typeof props.cleanupEndpoint === 'string' ? props.cleanupEndpoint : '';
+			const execute = typeof props.execute === 'function' ? props.execute : undefined;
+			// No token / no route / no session ⇒ degrade to a notice, never a blank pane.
+			const available = workbenchEndpoint !== '' && generateEndpoint !== ''
+				&& typeof fetch === 'function' && sessionId !== '';
+
+			const [draft] = react.useState(() => readWorkbenchDraft());
+			const [inventory, setInventory] = react.useState(null);
+			const [loading, setLoading] = react.useState(false);
+			const [loadError, setLoadError] = react.useState(null);
+			const [modality, setModality] = react.useState(draft.modality === 'video' ? 'video' : 'image');
+			const [backendId, setBackendId] = react.useState(typeof draft.backend === 'string' ? draft.backend : '');
+			const [modelId, setModelId] = react.useState(typeof draft.model === 'string' ? draft.model : '');
+			const [prompt, setPrompt] = react.useState(typeof draft.prompt === 'string' ? draft.prompt : '');
+			const [negativePrompt, setNegativePrompt] = react.useState(typeof draft.negativePrompt === 'string' ? draft.negativePrompt : '');
+			const [size, setSize] = react.useState(typeof draft.size === 'string' ? draft.size : '');
+			const [duration, setDuration] = react.useState(typeof draft.duration === 'string' ? draft.duration : '');
+			const [seed, setSeed] = react.useState(typeof draft.seed === 'string' ? draft.seed : '');
+			const [outputDir, setOutputDir] = react.useState(typeof draft.outputDir === 'string' ? draft.outputDir : '');
+			// Reference images live in MEMORY ONLY: a data URI is far too large
+			// for the localStorage draft, and the draft must stay text-only.
+			const [referenceImages, setReferenceImages] = react.useState([]);
+			const [referenceError, setReferenceError] = react.useState(null);
+			const [submitting, setSubmitting] = react.useState(false);
+			const [submitError, setSubmitError] = react.useState(null);
+			const [note, setNote] = react.useState(null);
+			const [jobId, setJobId] = react.useState(typeof draft.jobId === 'string' ? draft.jobId : '');
+			const [job, setJob] = react.useState(null);
+			const [pollError, setPollError] = react.useState(null);
+			const [missing, setMissing] = react.useState(false);
+			const [busy, setBusy] = react.useState('');
+			const [artifactBase, setArtifactBase] = react.useState('');
+			const [recent, setRecent] = react.useState(
+				Array.isArray(draft.recent) ? draft.recent.filter((x) => typeof x === 'string').slice(0, 10) : [],
+			);
+			// 「清理产物」: plan (dry run) → confirm panel → real cleanup.
+			// The default scope is「全部历史（含其它会话）」: the user asked that
+			// clicking clear removes every visible historical job (artifacts,
+			// job.json, emptied job dir, .job-index pointer and spool copy).
+			const [cleanupPlan, setCleanupPlan] = react.useState(null);
+			const [cleanupScope, setCleanupScope] = react.useState('all');
+			// Default is「清空历史」: the artifact files, job.json, the emptied job
+			// directory and the .job-index pointer all go. The panel checkbox is an
+			// OPT-OUT（「保留任务记录（只删产物文件）」）that flips this to false.
+			const [cleanupDeleteRecords, setCleanupDeleteRecords] = react.useState(true);
+			const [cleanupBusy, setCleanupBusy] = react.useState('');
+			const [cleanupError, setCleanupError] = react.useState(null);
+			const [cleanupNote, setCleanupNote] = react.useState(null);
+			// True when the cleanup route is not served (older host / stale token /
+			// network failure). Rendered as an explicit restart hint, never as
+			// `http 404`.
+			const [cleanupUnavailable, setCleanupUnavailable] = react.useState(false);
+
+			const backends = inventory !== null && Array.isArray(inventory.backends) ? inventory.backends : [];
+			const limits = inventory !== null && inventory.limits !== null && typeof inventory.limits === 'object' ? inventory.limits : {};
+			const defaultOutputDir = inventory !== null && typeof inventory.defaultOutputDir === 'string' ? inventory.defaultOutputDir : '';
+			const maxReferenceImages = typeof limits.maxReferenceImages === 'number' && limits.maxReferenceImages > 0 ? limits.maxReferenceImages : 4;
+			const maxImageDataUriChars = typeof limits.maxImageDataUriChars === 'number' && limits.maxImageDataUriChars > 0
+				? limits.maxImageDataUriChars : 2_621_440;
+			const maxOutputDirChars = typeof limits.maxOutputDirChars === 'number' && limits.maxOutputDirChars > 0
+				? limits.maxOutputDirChars : 1024;
+			const forModality = backends.filter((b) => Array.isArray(b.models) && b.models.some((m) => m.modality === modality));
+			const selectedBackend = forModality.find((b) => b.id === backendId) ?? null;
+			const models = selectedBackend !== null && Array.isArray(selectedBackend.models)
+				? selectedBackend.models.filter((m) => m.modality === modality)
+				: [];
+			const selectedModel = models.find((m) => m.id === modelId) ?? null;
+			const supportsReferenceImages = selectedModel !== null && selectedModel.supportsReferenceImages === true;
+			const referenceLimit = Math.max(0, Math.min(
+				maxReferenceImages,
+				selectedModel !== null && typeof selectedModel.maxReferenceImages === 'number' && selectedModel.maxReferenceImages > 0
+					? selectedModel.maxReferenceImages
+					: maxReferenceImages,
+			));
+			const submitBlocked = selectedBackend !== null && selectedBackend.realSubmitAllowed !== true;
+			const canSubmit = available && !submitting && selectedBackend !== null && selectedModel !== null
+				&& !submitBlocked && prompt.trim() !== '';
+
+			// Keep the selection valid whenever the inventory / modality changes.
+			react.useEffect(() => {
+				if (inventory === null) return;
+				if (forModality.length === 0) {
+					if (backendId !== '') setBackendId('');
+					if (modelId !== '') setModelId('');
+					return;
+				}
+				const nextBackend = forModality.find((b) => b.id === backendId) ?? forModality[0];
+				if (nextBackend.id !== backendId) setBackendId(nextBackend.id);
+				const nextModels = (Array.isArray(nextBackend.models) ? nextBackend.models : []).filter((m) => m.modality === modality);
+				const nextModel = nextModels.find((m) => m.id === modelId) ?? nextModels[0];
+				const nextModelId = nextModel ? nextModel.id : '';
+				if (nextModelId !== modelId) setModelId(nextModelId);
+			}, [inventory, modality, backendId, modelId]);
+
+			// Prompt + params stay reusable across tab switches and reloads.
+			react.useEffect(() => {
+				writeWorkbenchDraft({ modality, backend: backendId, model: modelId, prompt, negativePrompt, size, duration, seed, outputDir, jobId, recent });
+			}, [modality, backendId, modelId, prompt, negativePrompt, size, duration, seed, outputDir, jobId, recent]);
+
+			const loadInventory = react.useCallback(async () => {
+				if (!available) return;
+				setLoading(true);
+				try {
+					const res = await withTimeout(fetch(
+						workbenchEndpoint + '&session=' + encodeURIComponent(sessionId),
+						{ cache: 'no-store' },
+					), 12000);
+					if (!res || !res.ok) throw new Error('http ' + (res ? res.status : '?'));
+					const payload = await res.json();
+					setInventory(payload !== null && typeof payload === 'object' ? payload : null);
+					if (payload && typeof payload.artifactBase === 'string' && payload.artifactBase !== '') setArtifactBase(payload.artifactBase);
+					setLoadError(null);
+				} catch (e) {
+					setLoadError(String((e && e.message) ?? e));
+				}
+				setLoading(false);
+			}, [available, workbenchEndpoint, sessionId]);
+
+			react.useEffect(() => { void loadInventory(); }, [loadInventory]);
+
+			const pollJob = react.useCallback(async () => {
+				if (jobId === '' || jobsEndpoint === '' || typeof fetch !== 'function' || sessionId === '') return;
+				try {
+					const res = await withTimeout(fetch(
+						jobsEndpoint + '&session=' + encodeURIComponent(sessionId) + '&limit=50',
+						{ cache: 'no-store' },
+					), 12000);
+					if (!res || !res.ok) throw new Error('http ' + (res ? res.status : '?'));
+					const payload = await res.json();
+					const list = payload !== null && Array.isArray(payload.jobs) ? payload.jobs : [];
+					if (payload && typeof payload.downloadBase === 'string' && payload.downloadBase !== '') setArtifactBase(payload.downloadBase);
+					const hit = list.find((j) => j && String(j.id) === jobId);
+					if (hit) {
+						setJob(hit);
+						setMissing(false);
+						setPollError(null);
+					} else {
+						setMissing(true);
+					}
+				} catch (e) {
+					setPollError(String((e && e.message) ?? e));
+				}
+			}, [jobId, jobsEndpoint, sessionId]);
+
+			const active = job === null || WB_ACTIVE_STATUS[job.status] === true;
+			react.useEffect(() => {
+				if (jobId === '') return undefined;
+				void pollJob();
+				if (!active) return undefined;
+				const timer = setInterval(() => { void pollJob(); }, 2500);
+				return () => clearInterval(timer);
+			}, [jobId, active, pollJob]);
+
+			const runCommand = react.useCallback(async (line) => {
+				if (typeof execute !== 'function') throw new Error('no command transport');
+				const outcome = await execute(sessionId, line);
+				if (outcome && outcome.ok === false) throw new Error(outcome.error && outcome.error.message ? outcome.error.message : 'transport error');
+				const result = outcome && outcome.value ? outcome.value.result : outcome;
+				if (result && result.kind === 'error') throw new Error(result.text ?? 'command error');
+				return result ?? null;
+			}, [execute, sessionId]);
+
+			const cancelJob = async () => {
+				if (jobId === '') return;
+				setBusy('cancel');
+				try {
+					await runCommand('/synthmedia cancel ' + jobId);
+					setNote({ ok: true, text: t('wb.cancelled') });
+				} catch (e) {
+					setNote({ ok: false, text: String((e && e.message) ?? e) });
+				}
+				setBusy('');
+				void pollJob();
+			};
+
+			/**
+			 * One POST to the token-gated cleanup route. A failure is surfaced as
+			 * `[E_CODE] message` (never a blank pane); the body only ever carries
+			 * the scope, one job id, the flags and confirm.
+			 */
+			const postCleanup = async (body) => {
+				if (cleanupEndpoint === '' || typeof fetch !== 'function' || sessionId === '') {
+					throw new Error(t('wb.degraded'));
+				}
+				let res;
+				try {
+					res = await withTimeout(fetch(
+						cleanupEndpoint + '&session=' + encodeURIComponent(sessionId),
+						{ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+					), 20000);
+				} catch {
+					// The fetch itself failed (network / timeout / host restarting).
+					const err = new Error(t('wb.cleanupRouteUnavailable'));
+					err.cleanupUnavailable = true;
+					throw err;
+				}
+				let payload = null;
+				try { payload = await res.json(); } catch { payload = null; }
+				if (!res || !res.ok) {
+					if (!res || res.status === 404 || res.status === 401 || res.status === 403) {
+						// Route not loaded by the running host (404), or the page token
+						// is stale after a host restart (401/403): a restart + hard
+						// refresh is the fix — say so instead of showing `http 404`.
+						const err = new Error(t('wb.cleanupRouteUnavailable'));
+						err.cleanupUnavailable = true;
+						throw err;
+					}
+					const err = payload !== null && payload.error ? payload.error : null;
+					throw new Error(err
+						? '[' + String(err.code ?? 'E') + '] ' + String(err.message ?? '')
+						: 'http ' + (res ? res.status : '?'));
+				}
+				return payload !== null && typeof payload === 'object' ? payload : {};
+			};
+
+			/** Ask the server what a cleanup WOULD do (dry run: nothing is written). */
+			const planCleanup = async (scope, deleteRecords) => {
+				setCleanupError(null);
+				setCleanupUnavailable(false);
+				setCleanupNote(null);
+				if (cleanupEndpoint === '') { setCleanupError(t('wb.degraded')); return; }
+				if (scope === 'job' && jobId === '') { setCleanupError(t('wb.cleanupNoJob')); return; }
+				setCleanupBusy('plan');
+				try {
+					const body = { scope, deleteRecords: deleteRecords === true, dryRun: true };
+					if (scope === 'job') body.jobId = jobId;
+					setCleanupPlan(await postCleanup(body));
+					setCleanupScope(scope);
+					setCleanupDeleteRecords(deleteRecords === true);
+				} catch (e) {
+					setCleanupPlan(null);
+					if (e && e.cleanupUnavailable === true) setCleanupUnavailable(true);
+					else setCleanupError(String((e && e.message) ?? e));
+				}
+				setCleanupBusy('');
+			};
+
+			const openCleanup = () => {
+				void planCleanup(cleanupScope === 'job' && jobId === '' ? 'all' : cleanupScope, cleanupDeleteRecords);
+			};
+
+			/** Real cleanup: confirm: true, then refresh what the panel shows. */
+			const runCleanup = async () => {
+				setCleanupError(null);
+				setCleanupUnavailable(false);
+				setCleanupBusy('run');
+				try {
+					const body = { scope: cleanupScope, deleteRecords: cleanupDeleteRecords, confirm: true };
+					if (cleanupScope === 'job') body.jobId = jobId;
+					const payload = await postCleanup(body);
+					const files = Number(payload.totalFiles) || 0;
+					const bytes = Number(payload.totalBytes) || 0;
+					const skipped = Array.isArray(payload.skipped) ? payload.skipped : [];
+					// A deleted record must not leave the panel stuck on「任务未出现」,
+					// and every cleared id must leave the draft's recent list.
+					const cleared = Array.isArray(payload.jobs)
+						? payload.jobs.filter((j) => j && j.recordsDeleted === true).map((j) => String(j.id))
+						: [];
+					let text = t('wb.cleanupDone', { files: String(files), size: fmtBytes(bytes) });
+					if (cleared.length > 0) text += ' · ' + t('wb.cleanupDoneRecords', { records: String(cleared.length) });
+					if (skipped.length > 0) {
+						const reasons = skipped.slice(0, 5)
+							.map((s) => String((s && s.id) ?? '?').slice(0, 8) + ':' + String((s && s.reason) ?? '?'))
+							.join(', ');
+						text += ' · ' + t('wb.cleanupSkipped', { n: String(skipped.length), reasons });
+					}
+					setCleanupNote({ ok: true, text });
+					setCleanupPlan(null);
+					if (cleared.length > 0) {
+						setRecent((prev) => prev.filter((id) => !cleared.includes(id)));
+					}
+					if (cleared.length > 0 && (jobId === '' || cleared.includes(jobId))) {
+						setJob(null);
+						setJobId('');
+						setMissing(false);
+						setPollError(null);
+					} else {
+						await pollJob();
+					}
+				} catch (e) {
+					if (e && e.cleanupUnavailable === true) setCleanupUnavailable(true);
+					else setCleanupError(String((e && e.message) ?? e));
+				}
+				setCleanupBusy('');
+			};
+
+			/**
+			 * Read the picked files as data URIs (in memory). Format and size are
+			 * checked here for a fast, clear message; the SERVER re-validates
+			 * (magic bytes, length, count, model capability) before anything is
+			 * submitted, so a client-side slip can never reach a provider.
+			 */
+			const onReferenceFiles = (event) => {
+				setReferenceError(null);
+				const input = event && event.target ? event.target : null;
+				const files = input && input.files ? Array.from(input.files) : [];
+				if (files.length === 0) return;
+				if (!supportsReferenceImages) { setReferenceError(t('wb.refUnsupported')); return; }
+				const room = referenceLimit - referenceImages.length;
+				if (room <= 0) { setReferenceError(t('wb.refLimit', { n: String(referenceLimit) })); return; }
+				const accepted = files.slice(0, room);
+				if (files.length > room) setReferenceError(t('wb.refLimit', { n: String(referenceLimit) }));
+				for (const file of accepted) {
+					const mime = String((file && file.type) ?? '');
+					if (!WB_REFERENCE_MIMES[mime]) { setReferenceError(t('wb.refBadType')); continue; }
+					if (typeof file.size === 'number' && file.size > WB_REFERENCE_MAX_BYTES) { setReferenceError(t('wb.refTooLarge')); continue; }
+					if (typeof FileReader !== 'function') { setReferenceError(t('wb.refReadError')); continue; }
+					const reader = new FileReader();
+					reader.onload = () => {
+						const dataUri = typeof reader.result === 'string' ? reader.result : '';
+						if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(dataUri)) { setReferenceError(t('wb.refBadType')); return; }
+						if (dataUri.length > maxImageDataUriChars) { setReferenceError(t('wb.refTooLarge')); return; }
+						const name = String((file && file.name) ?? 'image');
+						setReferenceImages((prev) => (prev.length >= referenceLimit ? prev : [...prev, { name, dataUri }]));
+					};
+					reader.onerror = () => setReferenceError(t('wb.refReadError'));
+					reader.readAsDataURL(file);
+				}
+				try { if (input) input.value = ''; } catch { /* some hosts lock the input value */ }
+			};
+
+			const removeReferenceImage = (index) => {
+				setReferenceError(null);
+				setReferenceImages((prev) => prev.filter((_, i) => i !== index));
+			};
+
+			const submit = async () => {
+				setSubmitError(null);
+				setNote(null);
+				if (!available) { setSubmitError(t('wb.degraded')); return; }
+				if (prompt.trim() === '') { setSubmitError(t('wb.promptRequired')); return; }
+				if (selectedBackend === null || selectedModel === null) { setSubmitError(t('wb.pickModel')); return; }
+				if (referenceImages.length > 0 && !supportsReferenceImages) { setSubmitError(t('wb.refUnsupported')); return; }
+				if (outputDir.length > maxOutputDirChars) { setSubmitError(t('wb.outputDir') + ': ' + String(maxOutputDirChars)); return; }
+				const body = {
+					backend: selectedBackend.id,
+					model: selectedModel.id,
+					modality,
+					prompt: prompt.trim(),
+				};
+				if (negativePrompt.trim() !== '') body.negativePrompt = negativePrompt;
+				if (size.trim() !== '') body.size = size.trim();
+				if (modality === 'video' && duration.trim() !== '') {
+					const n = Number(duration);
+					if (Number.isFinite(n) && n > 0) body.durationSeconds = n;
+				}
+				if (seed.trim() !== '') {
+					const n = Number(seed);
+					if (Number.isInteger(n) && n >= 0) body.seed = n;
+				}
+				if (outputDir.trim() !== '') body.outputDir = outputDir.trim();
+				if (referenceImages.length > 0) body.referenceImages = referenceImages.map((img) => img.dataUri);
+				setSubmitting(true);
+				try {
+					const res = await withTimeout(fetch(
+						generateEndpoint + '&session=' + encodeURIComponent(sessionId),
+						{ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+					), 20000);
+					let payload = null;
+					try { payload = await res.json(); } catch { payload = null; }
+					if (!res || !res.ok) {
+						const err = payload !== null && payload.error ? payload.error : null;
+						throw new Error(err
+							? '[' + String(err.code ?? 'E') + '] ' + String(err.message ?? '')
+							: 'http ' + (res ? res.status : '?'));
+					}
+					const started = payload !== null && payload.job ? payload.job : null;
+					if (started === null || typeof started.id !== 'string' || started.id === '') throw new Error('no job id in answer');
+					setJobId(started.id);
+					setJob(started);
+					setMissing(false);
+					setRecent([started.id, ...recent.filter((x) => x !== started.id)].slice(0, 10));
+					setNote({ ok: true, text: t('wb.submitted') + ' ' + started.id });
+				} catch (e) {
+					setSubmitError(String((e && e.message) ?? e));
+				}
+				setSubmitting(false);
+			};
+
+			const artifactUrl = (file) => (artifactBase !== '' && jobId !== ''
+				? artifactBase + '/' + jobId + '/' + encodeURIComponent(file)
+				: '');
+			const artifacts = job !== null && Array.isArray(job.artifacts) ? job.artifacts : [];
+			const planJobs = cleanupPlan !== null && Array.isArray(cleanupPlan.jobs) ? cleanupPlan.jobs.length : 0;
+			const planFiles = cleanupPlan !== null ? Number(cleanupPlan.totalFiles) || 0 : 0;
+			const planBytes = cleanupPlan !== null ? Number(cleanupPlan.totalBytes) || 0 : 0;
+			const statusColor = job !== null ? (JOB_STATUS_COLOR[job.status] ?? '#8b949e') : '#8b949e';
+			const created = job !== null ? Date.parse(job.createdAt ?? '') : Number.NaN;
+			const finished = job !== null && job.finishedAt ? Date.parse(job.finishedAt) : Number.NaN;
+			const elapsed = Number.isFinite(created)
+				? fmtElapsed((Number.isFinite(finished) ? finished : Date.now()) - created)
+				: '';
+
+			return jsx.jsxs('div', { 'data-panel': 'synthmedia-workbench', style: { ...styles.card, margin: 12 }, children: [
+				jsx.jsx('div', { style: styles.title, children: t('wb.tab') + ' — ' + t('wb.description') }),
+				!available ? jsx.jsx('div', { style: styles.note, children: t('wb.degraded') }) : null,
+				available ? jsx.jsxs('div', { style: styles.row, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.modality') }),
+					...['image', 'video'].map((m) => jsx.jsx('button', {
+						type: 'button',
+						'data-action': 'synthmedia-wb-modality-' + m,
+						style: { ...styles.button, ...(modality === m ? { borderColor: '#3fb950', color: '#3fb950' } : {}) },
+						onClick: () => setModality(m),
+						children: t('wb.modality.' + m),
+					}, 'wb:modality:' + m)),
+					jsx.jsx('button', {
+						type: 'button',
+						'data-action': 'synthmedia-wb-reload',
+						style: styles.btnGhost,
+						disabled: loading,
+						onClick: () => void loadInventory(),
+						children: loading ? t('wb.loading') : t('wb.reload'),
+					}),
+					cleanupEndpoint !== '' ? jsx.jsx('button', {
+						type: 'button',
+						'data-action': 'synthmedia-wb-cleanup',
+						style: styles.btnGhost,
+						disabled: cleanupBusy !== '',
+						onClick: openCleanup,
+						children: cleanupBusy === 'plan' ? t('wb.cleanupPlanning') : t('wb.cleanup'),
+					}, 'wb:cleanup') : null,
+				] }) : null,
+				// The cleanup panel lives directly under the toolbar (NOT after the
+				// whole form): clicking「清理产物」must visibly open the plan/confirm
+				// panel and show errors right where the click happened.
+				cleanupPlan !== null ? jsx.jsxs('div', {
+					'data-panel': 'synthmedia-wb-cleanup-panel',
+					style: { ...styles.rowItem, flexDirection: 'column', alignItems: 'stretch', gap: 6, border: '1px solid var(--dsh-border, #30363d)', borderRadius: 8, padding: 8 },
+					children: [
+						jsx.jsx('div', { style: styles.desc, children: t('wb.cleanupTitle') }),
+						jsx.jsx('div', {
+							style: { ...styles.note, color: '#f85149', fontWeight: 600 },
+							children: t('wb.cleanupIrreversible'),
+						}, 'wb:cleanup-irreversible'),
+						jsx.jsx('div', { style: styles.meta, children: t('wb.cleanupPlan', { jobs: String(planJobs), files: String(planFiles), size: fmtBytes(planBytes) }) }, 'wb:cleanup-plan'),
+						jsx.jsx('div', {
+							style: styles.meta,
+							children: cleanupDeleteRecords
+								? t('wb.cleanupPlanRecords', { n: String(planJobs) })
+								: t('wb.cleanupPlanKeepRecords'),
+						}, 'wb:cleanup-plan-records'),
+						planJobs === 0 ? jsx.jsx('div', { style: styles.muted, children: t('wb.cleanupNone') }) : null,
+						jsx.jsxs('div', { style: styles.row, children: [
+							jsx.jsx('span', { style: styles.desc, children: t('wb.cleanupScope') }),
+							jsx.jsx('button', {
+								type: 'button',
+								'data-action': 'synthmedia-wb-cleanup-scope-all',
+								style: { ...styles.btnGhost, ...(cleanupScope === 'all' ? { borderColor: '#3fb950', color: '#3fb950' } : {}) },
+								disabled: cleanupBusy !== '',
+								onClick: () => void planCleanup('all', cleanupDeleteRecords),
+								children: t('wb.cleanupScopeAll'),
+							}, 'wb:cleanup-scope-all'),
+							jsx.jsx('button', {
+								type: 'button',
+								'data-action': 'synthmedia-wb-cleanup-scope-job',
+								style: { ...styles.btnGhost, ...(cleanupScope === 'job' ? { borderColor: '#3fb950', color: '#3fb950' } : {}) },
+								disabled: jobId === '' || cleanupBusy !== '',
+								onClick: () => void planCleanup('job', cleanupDeleteRecords),
+								children: t('wb.cleanupScopeJob'),
+							}, 'wb:cleanup-scope-job'),
+							jsx.jsx('button', {
+								type: 'button',
+								'data-action': 'synthmedia-wb-cleanup-scope-session',
+								style: { ...styles.btnGhost, ...(cleanupScope === 'session' ? { borderColor: '#3fb950', color: '#3fb950' } : {}) },
+								disabled: cleanupBusy !== '',
+								onClick: () => void planCleanup('session', cleanupDeleteRecords),
+								children: t('wb.cleanupScopeSession'),
+							}, 'wb:cleanup-scope-session'),
+						] }),
+						jsx.jsxs('label', { style: styles.row, children: [
+							jsx.jsx('input', {
+								type: 'checkbox',
+								'data-field': 'synthmedia-wb-cleanup-records',
+								checked: !cleanupDeleteRecords,
+								disabled: cleanupBusy !== '',
+								onChange: (e) => void planCleanup(cleanupScope, e.target.checked !== true),
+							}),
+							jsx.jsx('span', { style: styles.desc, children: t('wb.cleanupDeleteRecords') }),
+						] }),
+						jsx.jsxs('div', { style: styles.row, children: [
+							jsx.jsx('button', {
+								type: 'button',
+								'data-action': 'synthmedia-wb-cleanup-confirm',
+								style: styles.button,
+								disabled: cleanupBusy !== '' || planJobs === 0,
+								onClick: () => void runCleanup(),
+								children: cleanupBusy === 'run' ? t('wb.cleanupRunning') : t('wb.cleanupConfirm', { n: String(planJobs) }),
+							}, 'wb:cleanup-confirm'),
+							jsx.jsx('button', {
+								type: 'button',
+								'data-action': 'synthmedia-wb-cleanup-cancel',
+								style: styles.btnGhost,
+								disabled: cleanupBusy !== '',
+								onClick: () => { setCleanupPlan(null); setCleanupError(null); },
+								children: t('wb.cleanupCancel'),
+							}, 'wb:cleanup-cancel'),
+						] }),
+					],
+				}, 'wb:cleanup-panel') : null,
+				cleanupNote !== null ? jsx.jsx('div', { style: cleanupNote.ok ? styles.good : styles.note, children: cleanupNote.text }, 'wb:cleanup-note') : null,
+				cleanupUnavailable ? jsx.jsx('div', { style: styles.note, children: t('wb.cleanupRouteUnavailable') }, 'wb:cleanup-unavailable') : null,
+				cleanupError !== null ? jsx.jsx('div', { style: styles.note, children: t('wb.cleanupError') + cleanupError }, 'wb:cleanup-error') : null,
+				loadError !== null ? jsx.jsx('div', { style: styles.note, children: t('wb.loadError') + loadError }) : null,
+				available && inventory === null && loading ? jsx.jsx('div', { style: styles.muted, children: t('wb.loading') }) : null,
+				available && inventory !== null && forModality.length === 0
+					? jsx.jsx('div', { style: styles.note, children: t('wb.noModels') })
+					: null,
+
+				available && forModality.length > 0 ? jsx.jsxs('label', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.backend') }),
+					jsx.jsx('select', {
+						'data-field': 'synthmedia-wb-backend',
+						style: styles.input,
+						value: backendId,
+						onChange: (e) => setBackendId(e.target.value),
+						children: forModality.map((b) => jsx.jsx('option', {
+							value: b.id,
+							children: b.id + (b.effectiveDefault === true ? ' ★' : '') + (b.online === true ? '' : ' (offline)'),
+						}, 'wb:backend:' + b.id)),
+					}),
+				] }) : null,
+
+				available && selectedBackend !== null ? jsx.jsxs('div', { style: styles.row, children: [
+					badge('online', selectedBackend.online === true, t),
+					badge('protocol', selectedBackend.protocolVerified === true, t),
+					badge('live', selectedBackend.liveVerified === true, t),
+					submitBlocked ? badge('blocked', false, t) : null,
+					typeof selectedBackend.priority === 'number'
+						? jsx.jsx('span', { style: styles.meta, children: t('wb.rank', { n: String(selectedBackend.priority) }) }, 'wb:rank')
+						: null,
+					selectedBackend.effectiveDefault === true ? tagBadge(t('wb.default'), true) : null,
+					typeof selectedBackend.ecosystem === 'string' && selectedBackend.ecosystem !== ''
+						? jsx.jsx('span', { style: styles.meta, children: t('wb.eco') + ': ' + selectedBackend.ecosystem }, 'wb:eco')
+						: null,
+				] }) : null,
+				submitBlocked ? jsx.jsx('div', { style: styles.note, children: t('wb.submitBlocked') }) : null,
+
+				available && selectedBackend !== null ? jsx.jsxs('label', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.model') }),
+					jsx.jsx('select', {
+						'data-field': 'synthmedia-wb-model',
+						style: styles.input,
+						value: modelId,
+						onChange: (e) => setModelId(e.target.value),
+						children: models.map((m) => jsx.jsx('option', { value: m.id, children: m.id }, 'wb:model:' + m.id)),
+					}),
+				] }) : null,
+				selectedModel !== null && typeof selectedModel.notes === 'string' && selectedModel.notes !== ''
+					? jsx.jsx('div', { style: styles.muted, children: t('wb.notes') + '：' + selectedModel.notes })
+					: null,
+
+				available ? jsx.jsxs('label', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.prompt') }),
+					jsx.jsx('textarea', {
+						'data-field': 'synthmedia-wb-prompt',
+						style: { ...styles.input, minHeight: 72, width: '100%' },
+						value: prompt,
+						placeholder: t('wb.promptPlaceholder'),
+						onChange: (e) => setPrompt(e.target.value),
+					}),
+				] }) : null,
+
+				available ? jsx.jsxs('label', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.negativePrompt') }),
+					jsx.jsx('input', {
+						'data-field': 'synthmedia-wb-negative',
+						style: styles.input,
+						value: negativePrompt,
+						onChange: (e) => setNegativePrompt(e.target.value),
+					}),
+				] }) : null,
+
+				available ? jsx.jsxs('div', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.size') }),
+					jsx.jsx('input', {
+						'data-field': 'synthmedia-wb-size',
+						style: styles.input,
+						value: size,
+						placeholder: '1280x720',
+						onChange: (e) => setSize(e.target.value),
+					}),
+					selectedModel !== null && Array.isArray(selectedModel.sizes)
+						? jsx.jsxs('div', { style: styles.row, children: selectedModel.sizes.map((s) => jsx.jsx('button', {
+							type: 'button',
+							style: styles.btnGhost,
+							onClick: () => setSize(String(s)),
+							children: String(s),
+						}, 'wb:size:' + String(s))) })
+						: null,
+					jsx.jsx('div', { style: styles.muted, children: t('wb.sizeHint') }),
+				] }) : null,
+
+				available && modality === 'video' ? jsx.jsxs('div', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.duration') }),
+					jsx.jsx('input', {
+						'data-field': 'synthmedia-wb-duration',
+						type: 'number',
+						style: styles.input,
+						value: duration,
+						...(typeof selectedModel?.minDurationSeconds === 'number' ? { min: selectedModel.minDurationSeconds } : {}),
+						...(typeof selectedModel?.maxDurationSeconds === 'number' ? { max: selectedModel.maxDurationSeconds } : {}),
+						onChange: (e) => setDuration(e.target.value),
+					}),
+					selectedModel !== null && Array.isArray(selectedModel.durations)
+						? jsx.jsxs('div', { style: styles.row, children: selectedModel.durations.map((d) => jsx.jsx('button', {
+							type: 'button',
+							style: styles.btnGhost,
+							onClick: () => setDuration(String(d)),
+							children: String(d) + 's',
+						}, 'wb:duration:' + String(d))) })
+						: null,
+					jsx.jsx('div', { style: styles.muted, children: t('wb.durationHint') }),
+				] }) : null,
+
+				available ? jsx.jsxs('label', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.seed') }),
+					jsx.jsx('input', {
+						'data-field': 'synthmedia-wb-seed',
+						type: 'number',
+						style: styles.input,
+						value: seed,
+						onChange: (e) => setSeed(e.target.value),
+					}),
+				] }) : null,
+
+				available ? jsx.jsxs('label', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.outputDir') }),
+					jsx.jsx('input', {
+						'data-field': 'synthmedia-wb-outputdir',
+						style: styles.input,
+						value: outputDir,
+						maxLength: maxOutputDirChars,
+						placeholder: defaultOutputDir !== '' ? defaultOutputDir : t('wb.outputDirPlaceholder'),
+						onChange: (e) => setOutputDir(e.target.value),
+					}),
+					jsx.jsx('div', { style: styles.muted, children: defaultOutputDir !== ''
+						? t('wb.outputDirHint') + defaultOutputDir
+						: t('wb.outputDirPlaceholder') }),
+				] }) : null,
+
+				available && selectedModel !== null ? jsx.jsxs('div', { style: styles.section, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.refImages') }),
+					supportsReferenceImages ? jsx.jsxs('div', { children: [
+						jsx.jsx('input', {
+							'data-field': 'synthmedia-wb-reference-input',
+							type: 'file',
+							accept: 'image/jpeg,image/png,image/webp',
+							multiple: true,
+							style: styles.input,
+							disabled: referenceImages.length >= referenceLimit,
+							onChange: onReferenceFiles,
+						}),
+						jsx.jsx('div', { style: styles.muted, children: t('wb.refHint', { n: String(referenceLimit) }) }),
+						...referenceImages.map((img, i) => jsx.jsxs('div', { style: styles.row, children: [
+							jsx.jsx('img', {
+								src: img.dataUri,
+								alt: img.name,
+								style: { width: 56, height: 56, objectFit: 'cover', borderRadius: 6 },
+							}, 'wb:ref-thumb:' + i),
+							jsx.jsx('code', { style: styles.meta, children: img.name }, 'wb:ref-name:' + i),
+							jsx.jsx('button', {
+								type: 'button',
+								'data-action': 'synthmedia-wb-ref-remove-' + i,
+								style: styles.btnGhost,
+								onClick: () => removeReferenceImage(i),
+								children: t('wb.refRemove'),
+							}, 'wb:ref-remove:' + i),
+						] }, 'wb:ref:' + i)),
+					] }) : jsx.jsx('div', { style: styles.muted, children: t('wb.refUnsupported') }),
+					referenceError !== null ? jsx.jsx('div', { style: styles.note, children: referenceError }) : null,
+				] }) : null,
+
+				available ? jsx.jsxs('div', { style: styles.row, children: [
+					jsx.jsx('button', {
+						type: 'button',
+						'data-action': 'synthmedia-wb-submit',
+						style: styles.button,
+						disabled: !canSubmit,
+						onClick: () => void submit(),
+						children: submitting ? t('wb.submitting') : t('wb.submit'),
+					}),
+					jsx.jsx('span', { style: styles.muted, children: t('wb.costNote') }),
+				] }) : null,
+				submitError !== null ? jsx.jsx('div', { style: styles.note, children: t('wb.submitError') + submitError }) : null,
+				note !== null ? jsx.jsx('div', { style: note.ok ? styles.good : styles.note, children: note.text }) : null,
+
+				recent.length > 0 ? jsx.jsxs('div', { style: styles.row, children: [
+					jsx.jsx('span', { style: styles.desc, children: t('wb.recent') }),
+					...recent.map((id) => jsx.jsx('button', {
+						type: 'button',
+						style: styles.btnGhost,
+						onClick: () => { setJobId(id); setJob(null); setMissing(false); setPollError(null); },
+						children: String(id).slice(0, 8),
+					}, 'wb:recent:' + id)),
+				] }) : null,
+
+				jobId !== '' ? jsx.jsxs('div', { style: { ...styles.rowItem, flexDirection: 'column', alignItems: 'stretch' }, children: [
+					jsx.jsxs('div', { style: styles.row, children: [
+						jsx.jsx('span', {
+							style: { fontSize: 11, padding: '1px 6px', borderRadius: 8, border: '1px solid currentColor', color: statusColor },
+							children: job !== null ? String(job.status) : '…',
+						}, 'wb:status'),
+						jsx.jsx('code', { style: styles.meta, children: jobId }),
+						jsx.jsx('button', {
+							type: 'button',
+							'data-action': 'synthmedia-wb-refresh',
+							style: styles.btnGhost,
+							onClick: () => void pollJob(),
+							children: t('wb.refreshJob'),
+						}),
+						active && typeof execute === 'function' ? jsx.jsx('button', {
+							type: 'button',
+							'data-action': 'synthmedia-wb-cancel',
+							style: styles.btnGhost,
+							disabled: busy === 'cancel',
+							onClick: () => void cancelJob(),
+							children: busy === 'cancel' ? t('wb.cancelling') : t('wb.cancel'),
+						}) : null,
+					] }),
+					active ? jsx.jsx('div', { style: { height: 4, borderRadius: 2, background: 'var(--dsh-border, #30363d)', overflow: 'hidden' }, children: [
+						jsx.jsx('div', { style: { height: 4, width: Math.max(0, Math.min(100, Number(job?.progress) || 0)) + '%', background: '#3fb950' } }),
+					] }, 'wb:bar') : null,
+					job !== null ? jsx.jsx('div', { style: styles.meta, children: [
+						t('wb.progress') + ': ' + (Number(job.progress) || 0) + '%',
+						elapsed !== '' ? t('wb.elapsed') + ': ' + elapsed : '',
+						typeof job.promptPreview === 'string' ? job.promptPreview : '',
+					].filter(Boolean).join(' · ') }) : null,
+					job !== null && (typeof job.outputDir === 'string' || artifacts.length > 0)
+						? jsx.jsx('div', { style: styles.meta, children: t('wb.outputDirActual') + ': ' + (
+							typeof job.outputDir === 'string' && job.outputDir !== ''
+								? job.outputDir
+								: String(artifacts[0].path ?? '').replace(/[\\/][^\\/]*$/, '')
+						) }, 'wb:outputdir-actual')
+						: null,
+					job !== null && job.error && typeof job.error === 'object'
+						? jsx.jsx('span', { style: styles.note, children: '[' + String(job.error.code ?? 'E') + '] ' + String(job.error.message ?? '') })
+						: null,
+					pollError !== null ? jsx.jsx('div', { style: styles.note, children: t('wb.pollError') + pollError }) : null,
+					missing ? jsx.jsx('div', { style: styles.muted, children: t('wb.jobMissing') }) : null,
+					artifacts.length > 0 ? jsx.jsx('div', { style: styles.desc, children: t('wb.artifacts') + '（' + artifacts.length + '）' }) : null,
+					...artifacts.map((a, i) => {
+						const abs = String((a && a.path) ?? '');
+						const file = abs.split(/[\\/]/).pop() ?? abs;
+						const url = artifactUrl(file);
+						const isVideo = /\.(mp4|webm|mov)$/i.test(file) || (a && a.kind === 'video');
+						const isImage = /\.(png|jpe?g|webp|gif)$/i.test(file) || (a && a.kind === 'image');
+						return jsx.jsxs('div', { style: { ...styles.rowItem, flexDirection: 'column', alignItems: 'stretch' }, children: [
+							url !== '' && isImage
+								? jsx.jsx('img', { src: url + '?disposition=inline', alt: file, style: { maxWidth: '100%', borderRadius: 8 } }, 'wb:img:' + i)
+								: null,
+							url !== '' && isVideo
+								? jsx.jsx('video', { src: url + '?disposition=inline', controls: true, style: { maxWidth: '100%', borderRadius: 8 } }, 'wb:video:' + i)
+								: null,
+							jsx.jsxs('div', { style: styles.row, children: [
+								jsx.jsx('code', { style: styles.meta, children: file }, 'wb:file:' + i),
+								url !== ''
+									? jsx.jsx('a', { href: url, download: file, style: { ...styles.desc, textDecoration: 'underline' }, children: t('wb.download') }, 'wb:download:' + i)
+									: null,
+								url !== ''
+									? jsx.jsx('a', { href: url + '?disposition=inline', target: '_blank', rel: 'noreferrer', style: { ...styles.desc, textDecoration: 'underline' }, children: t('wb.open') }, 'wb:open:' + i)
+									: null,
+							] }),
+						] }, 'wb:artifact:' + i);
+					}),
+					artifacts.length > 0 && artifactBase === '' ? jsx.jsx('div', { style: styles.grey, children: t('wb.noArtifactRoute') }) : null,
+				] }, 'wb:job') : null,
+			] });
+		}
+		//#endregion
 
 		//#region sub-task panel (sidebar tab + conversation-view degradation)
 		// The「生成任务」surface: reads /synthmedia jobs (sub-task records with
@@ -2119,6 +3116,21 @@ window.__ModuleLoader__.load({
 			}
 
 			// Conversation tab: live data via the /synthmedia command transport.
+			// Token-gated JSON endpoints. The host injects a per-activation random
+			// token into this page; polling a plain GET carries no session events
+			// (the command service appends command/run + command/done on EVERY
+			// execute, which spammed the conversation). Absent token (no webServer /
+			// static worker / older host) ⇒ empty endpoints and the views degrade to
+			// a notice instead of a blank pane.
+			let jobsToken = '';
+			try {
+				if (typeof window !== 'undefined' && typeof window.__SYNTHMEDIA_JOBS_TOKEN__ === 'string') jobsToken = window.__SYNTHMEDIA_JOBS_TOKEN__;
+			} catch { jobsToken = ''; }
+			const jobsEndpoint = jobsToken === '' ? '' : '/synthmedia/api/jobs?token=' + encodeURIComponent(jobsToken);
+			const workbenchEndpoint = jobsToken === '' ? '' : '/synthmedia/api/workbench?token=' + encodeURIComponent(jobsToken);
+			const generateEndpoint = jobsToken === '' ? '' : '/synthmedia/api/generate?token=' + encodeURIComponent(jobsToken);
+			const cleanupEndpoint = jobsToken === '' ? '' : '/synthmedia/api/cleanup?token=' + encodeURIComponent(jobsToken);
+
 			try {
 			ctx.slots.inject('conversation.view', () => ctx.slots.register({
 				name: 'conversation.view',
@@ -2133,9 +3145,33 @@ window.__ModuleLoader__.load({
 							execute = (sid, line) => ctx.remote.commands.execute(sid, line, []);
 						}
 					} catch { execute = undefined; }
-					return { sessionId, execute };
+					// jobsEndpoint MUST come from props: the view used to read a free
+					// variable that only exists inside apply() (ReferenceError at render).
+					return { sessionId, execute, jobsEndpoint };
 				},
 			}, MediaView));
+			} catch { /* absent slots namespace degrades the tab, never the activation */ }
+
+			// 「工作台」conversation tab: direct prompt → job submit (no agent turn).
+			// Same token gate as the jobs read; the job is owned by THIS session, so
+			// it appears in the session's JobsPanel and in /synthmedia jobs.
+			try {
+			ctx.slots.inject('conversation.view', () => ctx.slots.register({
+				name: 'conversation.view',
+				id: 'synthmedia-workbench',
+				order: 19,
+				locale: NS,
+				label: () => t('wb.tab'),
+				inject: (sessionId) => {
+					let execute;
+					try {
+						if (ctx.remote && ctx.remote.commands && typeof ctx.remote.commands.execute === 'function') {
+							execute = (sid, line) => ctx.remote.commands.execute(sid, line, []);
+						}
+					} catch { execute = undefined; }
+					return { sessionId, execute, jobsEndpoint, workbenchEndpoint, generateEndpoint, cleanupEndpoint };
+				},
+			}, WorkbenchView));
 			} catch { /* absent slots namespace degrades the tab, never the activation */ }
 
 			// --- better-sidebar tab (optional service, NEVER in the top-level inject)
@@ -2155,18 +3191,6 @@ window.__ModuleLoader__.load({
 					commandTransport = (sid, line) => ctx.remote.commands.execute(sid, line, []);
 				}
 			} catch { commandTransport = undefined; }
-			// Token-gated JSON endpoint for the job list. Polling it over the
-			// command service appended command/run + command/done to the session
-			// log on every 2 s tick, which spammed the conversation and grew the
-			// log without bound; a plain GET carries no session events. The host
-			// injects a per-activation random token into this page; when it is
-			// absent (no webServer / static worker) the panel falls back to the
-			// command transport.
-			let jobsToken = '';
-			try {
-				if (typeof window !== 'undefined' && typeof window.__SYNTHMEDIA_JOBS_TOKEN__ === 'string') jobsToken = window.__SYNTHMEDIA_JOBS_TOKEN__;
-			} catch { jobsToken = ''; }
-			const jobsEndpoint = jobsToken === '' ? '' : '/synthmedia/api/jobs?token=' + encodeURIComponent(jobsToken);
 			let sidebarRegistered = false;
 			const tryRegisterSidebarTab = () => {
 				if (sidebarRegistered) return true;

@@ -68,8 +68,8 @@ export { createMinimaxBackend, mapMinimaxStatus, mapMinimaxVideoSize, MINIMAX_VI
 export { createOpenAICompatibleBackend } from './backends/openai-compatible.js';
 export { createSdCliImageBackend, buildSdCliArgv, parseSdCliSize } from './backends/sd-cli-image.js';
 export type { SdCliSpawn } from './backends/sd-cli-image.js';
-export { JobManager } from './jobs.js';
-export type { HostJobRegistry, HostJobHandle, HostJobHooks, HostJobOwner, HostJobSpec } from './jobs.js';
+export { JobManager, JOB_INDEX_DIR } from './jobs.js';
+export type { HostJobRegistry, HostJobHandle, HostJobHooks, HostJobOwner, HostJobSpec, CleanupReport, CleanupJobReport, CleanupSkipped, ClearArtifactsOptions, } from './jobs.js';
 export { buildSynthMediaTools } from './tools.js';
 export { SynthError, sanitizeText, sanitizeUnknown, OfflineUnavailableError, maybeOffline } from './errors.js';
 export { MODEL_PRESETS, PRESET_MODEL_IDS, PROTOCOLS, PROTOCOL_ARK, PROTOCOL_OPENAI_VIDEO, PROTOCOL_VIDEOGEN, PROTOCOL_OPENAI_CHAT, PROTOCOL_MINIMAX_VIDEO, PROTOCOL_SD_CLI_IMAGE, preset, presetModels, modelCapabilitiesFor, } from './presets.js';
@@ -94,5 +94,7 @@ export { SUPPORTED_ECOSYSTEMS, modelEcosystem, modelGate, profileGate, gateBacke
 export type { MediaEcosystem, EcosystemGate } from './page/ecosystems.js';
 export { detectToolchain } from './page/toolchain.js';
 export type { ToolchainProbes, ToolStatus } from './page/toolchain.js';
-export { fenceArtifactPath, fenceJobDir, planReveal, revealArtifact, artifactContentType, createArtifactRoute, } from './task-agent.js';
+export { fenceArtifactPath, fenceArtifactInJobDir, fenceJobDir, planReveal, revealArtifact, artifactContentType, createArtifactRoute, } from './task-agent.js';
 export type { ArtifactRouteDeps } from './task-agent.js';
+export { createWorkbenchRoute, createGenerateRoute, createCleanupRoute, buildWorkbenchPayload, parseGenerateRequest, parseCleanupRequest, MAX_CLEANUP_BODY_BYTES, WORKBENCH_MODALITIES, MAX_PROMPT_CHARS, MAX_NEGATIVE_PROMPT_CHARS, MAX_BODY_BYTES, MAX_FRAME_DATA_URI_CHARS, MAX_IMAGE_DATA_URI_CHARS, MAX_REFERENCE_IMAGE_DATA_URI_CHARS, MAX_REFERENCE_IMAGES, MAX_TOTAL_IMAGES, MAX_OUTPUT_DIR_CHARS, MAX_DURATION_SECONDS, MAX_SEED, } from './workbench.js';
+export type { WorkbenchBackend, WorkbenchBackendInput, WorkbenchModel, WorkbenchModality, WorkbenchPayload, WorkbenchRouteDeps, GenerateRouteDeps, GenerateParseResult, StartedJob, CleanupRouteDeps, CleanupRequest, CleanupParseResult, CleanupAnswer, } from './workbench.js';

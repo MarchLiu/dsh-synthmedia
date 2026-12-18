@@ -23,6 +23,15 @@
  *   (Seedream 5.0 pro/flash: size tiers, output_format png/jpeg, url|b64_json)
  * - Doubao voice async TTS: https://docs.volcengine.com/docs/doubao-voice/task-sub-mission?lang=zh
  *   (seed-tts-2.0 resource id, audio_params format mp3/pcm/ogg_opus, sample rates)
+ *
+ * Reference images (`referenceImages` / `maxReferenceImages`, additive):
+ * declared ONLY for the Ark Seedance 2.x + Seedream 5.0 tiers and the official
+ * MiniMax-H3 family, whose create surfaces document reference/subject images.
+ * The per-model COUNT limits are a conservative plugin-side cap, not a
+ * provider-quoted maximum, and the reference-image WIRE SHAPE has NOT been
+ * exercised against a real paid endpoint — see the README「参考图」小节. Every
+ * other model is undeclared and therefore refuses reference images before any
+ * network I/O (never a silent drop).
  * @module
  */
 import type { ModelCapabilitySpec, ProtocolKind } from './types.js';
@@ -81,6 +90,13 @@ export const PROTOCOL_OPENAI_AUDIO_SPEECH: ProtocolKind = 'openai-audio-speech-c
  * "the argv template was verified end-to-end against the real binary".
  */
 export const PROTOCOL_SD_CLI_IMAGE: ProtocolKind = 'sd-cli-image';
+/**
+ * Protocol id for the LOCAL stable-diffusion.cpp (`sd-cli`) VIDEO-generation
+ * sidecar (`-M vid_gen`). Like `sd-cli-image` this is a process protocol, not
+ * a wire protocol: the adapter spawns `sd-cli` with a GGUF diffusion model,
+ * text encoder (`--llm`), video/audio VAE and collects the rendered MP4.
+ */
+export const PROTOCOL_SD_CLI_VIDEO: ProtocolKind = 'sd-cli-video';
 
 /** All protocol ids this plugin understands. */
 export const PROTOCOLS: readonly ProtocolKind[] = [
@@ -94,6 +110,7 @@ export const PROTOCOLS: readonly ProtocolKind[] = [
   PROTOCOL_OPENAI_IMAGES,
   PROTOCOL_OPENAI_AUDIO_SPEECH,
   PROTOCOL_SD_CLI_IMAGE,
+  PROTOCOL_SD_CLI_VIDEO,
 ];
 
 /** Legacy `kind` spellings accepted from configuration (never required). */
@@ -108,6 +125,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'doubao-seedance-2.0',
     protocol: PROTOCOL_ARK,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     maxDurationSeconds: 15,
     // Ark's video task API has no `size` field: it takes `resolution` plus
     // `ratio` (documented values). The adapter maps WxH inputs onto these.
@@ -119,6 +138,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'doubao-seedance-2.0-fast',
     protocol: PROTOCOL_ARK,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     maxDurationSeconds: 15,
     sizes: ['720p'],
     ratios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'],
@@ -128,6 +149,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'doubao-seedance-2.0-mini',
     protocol: PROTOCOL_ARK,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     maxDurationSeconds: 10,
     sizes: ['720p'],
     ratios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'],
@@ -137,6 +160,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'doubao-seedance-2.5',
     protocol: PROTOCOL_ARK,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     maxDurationSeconds: 30,
     sizes: ['480p', '720p', '1080p'],
     ratios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'],
@@ -146,6 +171,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'doubao-seedream-5.0-flash',
     protocol: PROTOCOL_ARK,
     modality: 'image',
+    referenceImages: true,
+    maxReferenceImages: 4,
     sizes: ['2K'],
     formats: ['png', 'jpeg'],
     notes: 'Seedream 5.0 flash: fast text-to-image, url or b64_json output.',
@@ -154,6 +181,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'doubao-seedream-5.0-pro',
     protocol: PROTOCOL_ARK,
     modality: 'image',
+    referenceImages: true,
+    maxReferenceImages: 4,
     sizes: ['2K', '4K'],
     formats: ['png', 'jpeg'],
     notes: 'Seedream 5.0 pro: higher fidelity / layer splitting.',
@@ -173,6 +202,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'MiniMax-H3',
     protocol: PROTOCOL_MINIMAX_VIDEO,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     minDurationSeconds: 4,
     maxDurationSeconds: 15,
     sizes: ['768P', '2K'],
@@ -183,6 +214,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'MiniMax-H3-Highspeed',
     protocol: PROTOCOL_MINIMAX_VIDEO,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     minDurationSeconds: 4,
     maxDurationSeconds: 15,
     sizes: ['480P', '768P'],
@@ -193,6 +226,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'MiniMax-H3-Lite',
     protocol: PROTOCOL_MINIMAX_VIDEO,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     minDurationSeconds: 4,
     maxDurationSeconds: 15,
     sizes: ['480P', '768P'],
@@ -203,6 +238,8 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     id: 'MiniMax-H3-Max',
     protocol: PROTOCOL_MINIMAX_VIDEO,
     modality: 'video',
+    referenceImages: true,
+    maxReferenceImages: 4,
     minDurationSeconds: 5,
     maxDurationSeconds: 15,
     sizes: ['480P', '768P'],
@@ -350,7 +387,104 @@ export const MODEL_PRESETS: Readonly<Record<string, ModelCapabilitySpec>> = {
     modality: 'image',
     sizes: ['1024x1024'],
     formats: ['png'],
-    notes: 'Qwen Image Q4_K_M via local sd-cli (stable-diffusion.cpp): minutes per image (≈7 min @1024²/20 steps on M3 Max), offline/privacy/async-batch use only — never an interactive default.',
+    notes: 'Qwen Image Q4_K_M via local sd-cli (stable-diffusion.cpp): minutes per image (≈7 min @1024²/20 steps on M3 Max), offline/privacy/async-batch use only — never an interactive default. TEXT-TO-IMAGE ONLY: no reference image (this checkout carries no Qwen2.5-VL vision projector and the reference path is unverified ⇒ a reference image is refused).',
+  },
+
+  // ---- Qwen-Image-2.1 Uncensored (ChatR Labs Omni, Q4_K_M GGUF) via the same
+  // local sd-cli `img_gen` sidecar. Three presets = the three VERIFIED
+  // workflows behind the built-in profiles `local-qwen-image-uncensored`,
+  // `-turbo4` and `-turbo8`. Timings are real runs on Apple M3 Max / 128 GiB
+  // (sd master-1248-c48ce01, Metal): 512² 18.1 s / 27.9 s / 176.6 s (throttled,
+  // ≈107 s cold) and 1024² 43.8 s / 98.5 s / 859.5 s (throttled, ≈529 s cold)
+  // for turbo4 / turbo8 / main-35.
+  //
+  // Reference images (verified LOCALLY on 2026-12-18, sd master-1248-c48ce01):
+  // `--ref-image <file> --llm_vision <Qwen3-VL mmproj>` performs the model's own
+  // reference/edit conditioning — the subject follows the image while prompt +
+  // size still drive the composition. Verified on all three workflows at
+  // 512² (turbo4 ≈20 s, turbo8 ≈27 s, main-35 ≈179 s). `--ref-image` WITHOUT
+  // vision weights is refused by sd-cli ("missing reference image slots"), and
+  // `--init-img` at sd-cli's default strength is silently ignored, so only the
+  // vision-backed path is declared. MULTIPLE reference images are accepted by
+  // sd-cli but were NOT verified to use more than one (the observed result
+  // followed a single reference), hence `maxReferenceImages: 1`.
+  'qwen-image-2.1-uncensored': {
+    id: 'qwen-image-2.1-uncensored',
+    protocol: PROTOCOL_SD_CLI_IMAGE,
+    modality: 'image',
+    referenceImages: true,
+    maxReferenceImages: 1,
+    sizes: ['512x512', '1024x1024'],
+    formats: ['png'],
+    notes: 'Qwen-Image-2.1 Uncensored (ChatR Labs Omni Q4_K_M) via local sd-cli, OFFICIAL recipe: 35 steps, CFG 5.0, er_sde + simple, negative prompt " ". Measured ≈3 min @512² and ≈9–14 min @1024² on M3 Max — offline/async only. ONE reference image supported (--ref-image + --llm_vision mmproj, locally verified), not multiple.',
+  },
+  'qwen-image-2.1-uncensored-turbo4': {
+    id: 'qwen-image-2.1-uncensored-turbo4',
+    protocol: PROTOCOL_SD_CLI_IMAGE,
+    modality: 'image',
+    referenceImages: true,
+    maxReferenceImages: 1,
+    sizes: ['512x512', '1024x1024'],
+    formats: ['png'],
+    notes: 'Qwen-Image-2.1 Uncensored + 4-step Turbo LoRA via local sd-cli: 4 steps, CFG 1.0, er_sde + simple. Measured ≈18 s @512² and ≈44 s @1024² on M3 Max — the fast local image path. ONE reference image supported (--ref-image + --llm_vision mmproj, locally verified).',
+  },
+  'qwen-image-2.1-uncensored-turbo8': {
+    id: 'qwen-image-2.1-uncensored-turbo8',
+    protocol: PROTOCOL_SD_CLI_IMAGE,
+    modality: 'image',
+    referenceImages: true,
+    maxReferenceImages: 1,
+    sizes: ['512x512', '1024x1024'],
+    formats: ['png'],
+    notes: 'Qwen-Image-2.1 Uncensored + 8-step Turbo LoRA via local sd-cli: 8 steps, CFG 1.0, er_sde + simple. Measured ≈28 s @512² and ≈99 s @1024² on M3 Max — quality/latency middle ground. ONE reference image supported (--ref-image + --llm_vision mmproj, locally verified).',
+  },
+
+  // ---- Sakura MiniMax-H3 Uncensored (community GGUF, stable-diffusion.cpp).
+  // Text encoder: webmp3/Sakura-MiniMax-H3-Uncensored-GGUF (Qwen3-VL-32B
+  // abliterated, first 50 layers + vision tower); denoiser: the pruned FL2VA
+  // GGUF + FP16 video VAE + FP32 audio VAE from webmp3/Sakura-MiniMax-H3-GGUF.
+  // Each preset is one quant-matched encoder+denoiser pair; sizes/limits are
+  // the model card's documented runnable settings (480x288 @22 frames/8 steps
+  // verified by the author; 1344x768 is H3's 768p-class upper bound).
+  'sakura-minimax-h3-uncensored-q4km': {
+    id: 'sakura-minimax-h3-uncensored-q4km',
+    protocol: PROTOCOL_SD_CLI_VIDEO,
+    modality: 'video',
+    minDurationSeconds: 1,
+    maxDurationSeconds: 15,
+    sizes: ['480x288', '672x384', '1344x768'],
+    formats: ['mp4'],
+    notes: 'Sakura MiniMax-H3 Uncensored GGUF (Q4_K_M encoder + Q4_K_M FL2VA-pruned denoiser) via local sd-cli vid_gen; uncensored text encoder, community weights.',
+  },
+  'sakura-minimax-h3-uncensored-q5km': {
+    id: 'sakura-minimax-h3-uncensored-q5km',
+    protocol: PROTOCOL_SD_CLI_VIDEO,
+    modality: 'video',
+    minDurationSeconds: 1,
+    maxDurationSeconds: 15,
+    sizes: ['480x288', '672x384', '1344x768'],
+    formats: ['mp4'],
+    notes: 'Sakura MiniMax-H3 Uncensored GGUF (Q5_K_M encoder + Q5_K_M FL2VA-pruned denoiser) via local sd-cli vid_gen; uncensored text encoder, community weights.',
+  },
+  'sakura-minimax-h3-uncensored-q6k': {
+    id: 'sakura-minimax-h3-uncensored-q6k',
+    protocol: PROTOCOL_SD_CLI_VIDEO,
+    modality: 'video',
+    minDurationSeconds: 1,
+    maxDurationSeconds: 15,
+    sizes: ['480x288', '672x384', '1344x768'],
+    formats: ['mp4'],
+    notes: 'Sakura MiniMax-H3 Uncensored GGUF (Q6_K encoder + Q6_K FL2VA-pruned denoiser) via local sd-cli vid_gen; uncensored text encoder, community weights.',
+  },
+  'sakura-minimax-h3-uncensored-q8': {
+    id: 'sakura-minimax-h3-uncensored-q8',
+    protocol: PROTOCOL_SD_CLI_VIDEO,
+    modality: 'video',
+    minDurationSeconds: 1,
+    maxDurationSeconds: 15,
+    sizes: ['480x288', '672x384', '1344x768'],
+    formats: ['mp4'],
+    notes: 'Sakura MiniMax-H3 Uncensored GGUF (Q8_0 encoder + Q8_0 FL2VA-pruned denoiser) via local sd-cli vid_gen; largest/slowest variant, uncensored text encoder.',
   },
 };
 

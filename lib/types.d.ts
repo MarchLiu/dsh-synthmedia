@@ -5,9 +5,19 @@
 /** Generation modality. */
 export type Modality = 'video' | 'text' | 'image' | 'audio';
 /** A normalized generation request handed to a backend. */
-/** One conditioned frame (additive, optional). `dataUri` is a small inlined image. */
+/**
+ * One conditioned image (additive, optional). `dataUri` is a small inlined
+ * image.
+ *
+ * `reference_image` (additive, workbench round) is a REFERENCE image, not a
+ * first/last frame: the model uses it for subject/style guidance and the
+ * output shape stays driven by prompt/size. Only models whose capability
+ * preset declares `referenceImages: true` accept it; every other backend or
+ * model refuses with `E_REFERENCE_IMAGES` BEFORE any network I/O — a reference
+ * image is never silently dropped.
+ */
 export interface FrameImage {
-    readonly role: 'first_frame' | 'last_frame';
+    readonly role: 'first_frame' | 'last_frame' | 'reference_image';
     /** `data:image/jpeg;base64,…` or an https URL; never a local path on the wire. */
     readonly dataUri: string;
 }
@@ -19,6 +29,15 @@ export interface GenerationRequest {
     readonly negativePrompt?: string;
     /** Optional first/last frame conditioning (video backends that accept images). */
     readonly images?: readonly FrameImage[];
+    /**
+     * Optional per-request output BASE directory (additive). Absolute paths are
+     * used as-is, relative paths resolve against `process.cwd()` (the same
+     * semantics as the plugin's configured `outputDir`) and a leading `~/`
+     * expands to the home directory. Undefined ⇒ the configured default output
+     * directory, i.e. exactly the previous behavior. Artifacts of this job land
+     * in `<resolvedOutputDir>/<jobId>/`.
+     */
+    readonly outputDir?: string;
     /** Seconds (video) clamped by the backend to its supported range. */
     readonly durationSeconds?: number;
     /** "WxH" or "W*H"; backends map to their supported sizes. */
@@ -44,6 +63,12 @@ export interface JobRecord {
     readonly promptPreview: string;
     /** Additive: roles of conditioned frames, e.g. ['first_frame','last_frame']. */
     readonly frameImages?: readonly string[];
+    /**
+     * Resolved ABSOLUTE base output directory of this job (additive). Absent on
+     * default-directory jobs (legacy + default layout stay byte-identical);
+     * present only when the job was submitted with a custom `outputDir`.
+     */
+    readonly outputDir?: string;
     status: JobStatus;
     progress: number;
     createdAt: string;
@@ -62,6 +87,12 @@ export interface JobRecord {
      * fetched (async task) artifacts, never for inline responses.
      */
     downloadedAt?: string;
+    /**
+     * LOCAL clock: the artifact files of this job were deleted by a cleanup
+     * (`JobManager.clearArtifacts`) that KEPT the record. `artifacts` is `[]`
+     * from then on; status / owner / timings stay untouched.
+     */
+    artifactsClearedAt?: string;
     remoteId?: string;
     artifacts: Artifact[];
     error?: SanitizedError;
@@ -120,12 +151,19 @@ export interface BackendPoll {
  */
 export type ProtocolAdapter = GenerationBackend;
 /** Wire protocol ids. Adapters are selected by protocol, never by provider. */
-export type ProtocolKind = 'volcengine-ark-compatible' | 'openai-video-compatible' | 'videogen-task-api' | 'openai-chat-compatible' | 'minimax-video-compatible' | 'dashscope-wan-compatible' | 'google-genmedia-compatible' | 'openai-images-compatible' | 'openai-audio-speech-compatible' | 'sd-cli-image';
+export type ProtocolKind = 'volcengine-ark-compatible' | 'openai-video-compatible' | 'videogen-task-api' | 'openai-chat-compatible' | 'minimax-video-compatible' | 'dashscope-wan-compatible' | 'google-genmedia-compatible' | 'openai-images-compatible' | 'openai-audio-speech-compatible' | 'sd-cli-image' | 'sd-cli-video';
 /** Capability of ONE model — limits only, no provider/connection data. */
 export interface ModelCapabilitySpec {
     readonly id: string;
     readonly protocol: ProtocolKind;
     readonly modality: Modality;
+    /**
+     * The model accepts `role: 'reference_image'` images (additive). Only
+     * declared presets may receive them; anything undeclared is refused.
+     */
+    readonly referenceImages?: boolean;
+    /** Maximum number of reference images the model accepts. */
+    readonly maxReferenceImages?: number;
     readonly minDurationSeconds?: number;
     readonly maxDurationSeconds?: number;
     /** Exact discrete duration values (s) when the model only allows a set. */
@@ -180,4 +218,13 @@ export interface GenerationBackend {
     }>;
     /** Best-effort remote cancellation. */
     cancel?(remoteId: string, signal: AbortSignal): Promise<void>;
+    /**
+     * Best-effort deletion of whatever this backend left OUTSIDE the job
+     * directory for one finished run (a local spool copy, its log, its state
+     * file). Called by `JobManager.clearArtifacts` when a job record carries a
+     * `remoteId`; a backend that keeps nothing on disk simply omits it. Must
+     * fence `remoteId` itself (strict pattern + containment) and must never
+     * throw for an already-purged run.
+     */
+    purge?(remoteId: string): Promise<void>;
 }

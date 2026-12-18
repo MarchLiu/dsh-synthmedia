@@ -62,6 +62,9 @@ is forwarded to a cloud profile.
 | `veo-3.1-generate-preview` / `-fast-` | video | Gemini `:predictLongRunning`, 8 s clips with audio, 720p/1080p, LRO operation polling |
 | `gpt-image-1` / `gpt-image-1-mini` | image | OpenAI images API, sync `b64_json`, sizes `1024x1024`/`1024x1536`/`1536x1024`/`auto` |
 | `qwen-image` | image | local sd-cli (offline): reference size `1024x1024` png; arbitrary 8-aligned sizes clamped to [256, 2048]/side accepted — latency is minutes-scale, see the sd-cli section |
+| `qwen-image-2.1-uncensored` | image | local sd-cli (offline), official recipe 35 steps / CFG 5.0 / `er_sde` + `simple`: `512x512` / `1024x1024` png (≈107–177 s / ≈529–859 s on M3 Max) |
+| `qwen-image-2.1-uncensored-turbo4` | image | local sd-cli (offline) + 4-step Turbo LoRA, CFG 1.0: `512x512` / `1024x1024` png (≈18 s / ≈44 s on M3 Max) |
+| `qwen-image-2.1-uncensored-turbo8` | image | local sd-cli (offline) + 8-step Turbo LoRA, CFG 1.0: `512x512` / `1024x1024` png (≈28 s / ≈99 s on M3 Max) |
 
 (The former `sora-2` / `sora-2-pro` video presets were removed: the official
 OpenAI Sora Videos API was shut down on 2026-09-24.)
@@ -259,7 +262,11 @@ and `create()` throws `E_PROTOCOL_UNVERIFIED` **before any network I/O**.
 | `minimax-relay` | `minimax-video-compatible` | `MiniMax-H3` (+ …) | video | online | A third-party relay that may speak the same shape. Its base URL, paths and model ids are unconfirmed placeholders, so `protocolVerified: false` + `blockRealSubmit: true`; real submission is refused until an operator verifies it and flips the flag. |
 | `local-h3-sidecar` | `openai-video-compatible` | env model (default `minimax-h3`) | video | **offline** | Official shape: [vLLM-Omni videos API](https://github.com/vllm-project/vllm-omni/blob/main/docs/serving/videos_api.md) + [SGLang MiniMax-H3 cookbook](https://docs.sglang.io/cookbook/diffusion/MiniMax/MiniMax-H3): multipart `POST /v1/videos`, `GET /v1/videos/{id}`, `GET /v1/videos/{id}/content`, `DELETE` cancels, optional `POST /v1/videos/sync`. Mock-tested only. |
 | `local-h3` | `videogen-task-api` | `minimax-h3` | video | **offline** | Intranet videogen async API (PhotoStory `utils/videogen.py`); needs a deployed instance. Mock-tested only. |
+| `local-h3-sakura` | `sd-cli-video` | `sakura-minimax-h3-uncensored-{q4km,q5km,q6k,q8}` | video | **offline** | Optional built-in community model: Sakura MiniMax-H3 Uncensored GGUF via local `sd-cli -M vid_gen` (uncensored text encoder from `webmp3/Sakura-MiniMax-H3-Uncensored-GGUF` + quant-matched FL2VA-pruned denoiser and VAEs from `webmp3/Sakura-MiniMax-H3-GGUF`). Unit-tested with a fake process; **not yet live-verified** (`liveVerified: false`). |
 | `local-qwen-image` | `sd-cli-image` | `qwen-image` | image | **offline** | **Live-verified end-to-end 2026-12-17** on Apple M3 Max/128 GiB with sd release master-1248-c48ce01 (commit `c48ce0100162b7ee95638844b5d21602b5f7f4fc`, Metal): full JobManager pipeline (submit → step-bar progress → PNG artifact) with the exact argv template this profile generates. Measured cost: **≈423 s per 1024²/20-step image, peak RSS ≈15.5 GiB** — offline/privacy/async-batch use only, never an interactive default. |
+| `local-qwen-image-uncensored` | `sd-cli-image` | `qwen-image-2.1-uncensored` | image | **offline** | Qwen-Image-2.1 Uncensored (ChatR Labs Omni Q4_K_M) via the same local sd-cli sidecar, **official recipe**: 35 steps, CFG 5.0, `er_sde` + `simple`, negative prompt `" "`, no `--flow-shift`. Live-verified through the plugin's JobManager (512²/8-step run, 36 s) and in the bench (512² 35-step 176.6 s, 1024² 35-step 859.5 s). **One reference image supported** (`--ref-image` + `--llm_vision` mmproj, locally verified 2026-12-18). |
+| `local-qwen-image-uncensored-turbo4` | `sd-cli-image` | `qwen-image-2.1-uncensored-turbo4` | image | **offline** | Same weights + the **4-step Turbo LoRA** (`--lora-model-dir` + `<lora:…:1.0>` prompt prefix), CFG 1.0, `er_sde` + `simple`. Live-verified through the plugin's JobManager: 512² PNG in **21 s** (448/448 LoRA tensors applied); bench 1024² 43.8 s. |
+| `local-qwen-image-uncensored-turbo8` | `sd-cli-image` | `qwen-image-2.1-uncensored-turbo8` | image | **offline** | Same weights + the **8-step Turbo LoRA**, CFG 1.0, `er_sde` + `simple`. Live-verified through the plugin's JobManager: 512² PNG in **57 s**; bench 512² 27.9 s / 1024² 98.5 s. |
 | `bza-seedance` | `volcengine-ark-compatible` | 4 Seedance presets | video | online | **Live-validated 2026-11-17** (task `cgt-c-20261117152106-dtbms`, doubao-seedance-2.5, 720p/16:9/5s, end-to-end 2m41s, 5,155,070 B) ⇒ `protocolVerified: true`, `liveVerified: true`. Validated via direct wire submit; plugin-side real submission pending re-proof after host reload. |
 | `bza-seedream` | `volcengine-ark-compatible` | 2 Seedream presets | image | online | **Live-validated 2026-11-17** (doubao-seedream-5.0-pro, HTTP 200, 2496×1664 JPEG, 16,224 tokens) ⇒ `protocolVerified: true`, `liveVerified: true`. |
 | `bza-seed-tts` | `volcengine-ark-compatible` | `doubao-seed-tts-2.0` | audio | online | Route probe 2026-11-17 (see [probe notes](<docs/bza-seed-tts-probe-notes.md>)): official host `openspeech.bytedance.com` plan-TTS streaming route **exists** (401 structured error — gateway-scoped plan key rejected; Bearer not accepted, requires `X-Api-Key` + `X-Api-Resource-Id`), while the bza gateway returns 404 on all 7 probed paths (`server: uvicorn`). Plugin side would need a **new streaming adapter** (official plan TTS is HTTP chunked / WebSocket, not submit→query — path/baseUrl reuse is not viable). Remains locked: `protocolVerified: false`, `blockRealSubmit: true`. 产品决定（2026-11-17）：Seed TTS 暂不实现，保持 `protocolVerified:false` / `blockRealSubmit:true`（未验证状态），待 bza 就托管与密钥归属给出答复后再评估。 |
@@ -386,6 +393,133 @@ Per-call overrides ride in `options`: `steps`, `cfgScale`, `flowShift`,
 Image **editing** (`-r` reference images, Qwen-Image-Edit) is a deliberate
 follow-up: it needs the edit-specific diffusion weights plus the mmproj vision
 tower, neither of which is in the current manifest.
+
+**Path resolution (no download, no network).** The built-in profile resolves
+its binary and its three weights in this order, per file:
+
+1. the documented environment variable — always wins, even when a file exists;
+2. `<dataDir>/downloads/qwen-image.*.bin` — when that file EXISTS the previous
+   default is kept verbatim (already-downloaded weights are reused as-is);
+3. the matching file inside THIS checkout's bench directory
+   (`<repo>/.bench-qwen-image/sd-dist/sd-cli`,
+   `<repo>/.bench-qwen-image/models/{Qwen_Image-Q4_K_M.gguf,
+   Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf, qwen_image_vae.safetensors}`) — used
+   only when the file exists; `<repo>` is derived from the plugin's own module
+   URL, never from `process.cwd()`;
+4. the previous default path, so a missing weight still fails at submit with
+   `E_OFFLINE_UNAVAILABLE` and the download-manifest guidance.
+
+The sampling defaults (20 steps, CFG 2.5, `--flow-shift 3`, `euler`) and the
+argv template are unchanged by this resolution. Verified on the dev machine:
+with nothing in `<dataDir>/downloads` the profile picks up the bench trio and
+`defaultConfig + createBackendRegistry + JobManager` renders a 512×512 PNG in
+≈126 s (20 steps, Metal).
+
+### Local image generation: Qwen-Image-2.1 Uncensored (`local-qwen-image-uncensored*`)
+
+Three additional built-in profiles on the SAME `sd-cli-image` process adapter
+expose the locally verified **Qwen-Image-2.1 Uncensored (ChatR Labs Omni,
+Q4_K_M GGUF)** weights. One profile per verified workflow, each with its own
+model id, so the workbench offers them as explicit choices:
+
+| Backend id | Model id | Recipe | 512² | 1024² |
+|---|---|---|---|---|
+| `local-qwen-image-uncensored` | `qwen-image-2.1-uncensored` | **official recommendation**: 35 steps, CFG 5.0, `er_sde` + `simple`, negative prompt `" "` | ≈107–177 s | ≈529–859 s |
+| `local-qwen-image-uncensored-turbo4` | `qwen-image-2.1-uncensored-turbo4` | 4-step Turbo LoRA, CFG 1.0, `er_sde` + `simple` | ≈18 s | ≈44 s |
+| `local-qwen-image-uncensored-turbo8` | `qwen-image-2.1-uncensored-turbo8` | 8-step Turbo LoRA, CFG 1.0, `er_sde` + `simple` | ≈28 s | ≈99 s |
+
+(Timings: Apple M3 Max / 128 GiB, sd `master-1248-c48ce01`, Metal — the
+35-step figures are a throttled real run and its cold-state extrapolation;
+full evidence in `.bench-qwen-image/models-uncensored/bench-1024/REPORT.md`
+and `.../MANIFEST.md` on the dev machine, not shipped.)
+
+Facts that differ from `local-qwen-image`:
+
+- **No `--flow-shift`**: the verified recipes rely on sd-cli's own default
+  (`auto`), so `sdcli.flowShift` stays unset and the adapter emits no flag.
+  A profile that DOES set it (e.g. `local-qwen-image` → 3) keeps its exact
+  argv. `--scheduler simple` is emitted because the profile names it.
+- **Absolute paths**: the adapter spawns `sd-cli` with the per-run spool
+  directory as cwd, so every default is an absolute path derived from this
+  plugin's own module URL (`<repo>/.bench-qwen-image/...`), never from
+  `process.cwd()`.
+- **LoRA wiring**: the Turbo profiles carry `sdcli.loraModelDir` (passed as
+  `--lora-model-dir`, a relative value resolved against the diffusion model's
+  directory) plus `sdcli.loraFile`; unless the prompt already starts with
+  `<lora:`, the adapter prefixes `<lora:<name>:<strength>> ` (default strength
+  `1.0`). A configured LoRA directory/file that does not exist fails the
+  submit with `E_OFFLINE_UNAVAILABLE` instead of silently rendering without
+  the LoRA.
+- **One reference image per request (locally verified 2026-12-18).** The three
+  presets declare `referenceImages: true` / `maxReferenceImages: 1`. The wire
+  is sd-cli's own reference/edit conditioning:
+  `--ref-image <spool>/ref-0.png --llm_vision <Qwen3-VL mmproj>`, appended
+  immediately before `-o` (everything else in the verified argv is unchanged,
+  and a text-only run emits neither flag).
+  - the adapter decodes the `reference_image` data URI, re-checks the magic
+    bytes (jpeg / png / webp, ≤ 8 MiB decoded) and writes it into **this run's
+    spool directory** under a plugin-generated name (`ref-<index>.<ext>` — a
+    caller-supplied path is never used); `purge()` /「清理产物」removes it with
+    the rest of the spool;
+  - **the mmproj is required**: sd-cli refuses `--ref-image` without vision
+    weights (`Qwen Image 2.1: missing reference image slots`), and the adapter
+    refuses a reference submit with `E_OFFLINE_UNAVAILABLE` when
+    `sdcli.visionModel` is unset or the file is missing — never a silent
+    text-only run;
+  - `first_frame` / `last_frame` are explicitly refused (`E_REQUEST`) on this
+    image-only adapter instead of being dropped;
+  - measured 512² with a reference: turbo4 ≈20 s, turbo8 ≈27 s, main-35 ≈179 s;
+    a plugin `JobManager` run (turbo4) reproduced the manual experiment
+    **pixel-identically**;
+  - **honest limits**: only this combination was verified, only locally, and
+    only with ONE image — sd-cli accepts repeated `--ref-image` but the
+    observed result followed a single reference, so a second image is refused
+    with `E_REFERENCE_IMAGES`. `--init-img` is NOT used (at sd-cli's default
+    `--strength 0.75` the output is pixel-identical to a text-only run, i.e. a
+    silent drop); a profile may opt into `sdcli.referenceMode: 'init'`, which
+    then always passes an explicit `--strength` (plain img2img: composition
+    follows the image, identity does not). Full experiment log:
+    `.bench-qwen-image/models-uncensored/REFERENCE-IMAGE-NOTES.md` in this
+    checkout (that directory is git-ignored; the file is not shipped in the
+    npm package).
+- All three are `online: false`, `protocolVerified: true`, `liveVerified: true`
+  and carry **no** `blockRealSubmit`, so `realSubmitAllowed` is `true` and the
+  workbench does not show them as blocked. They are `other` in the ecosystem
+  gate: they never become the default image route (still `bza-seedream`) and
+  are used through an explicit backend id.
+
+Defaults and overrides (names only — values are never stored in config):
+
+```bash
+# default weight root: <repo>/.bench-qwen-image/models-uncensored
+#   chatrlabs-omni/qwen-image-2.1-step90000-Q4_K_M.gguf   (diffusion)
+#   qwen3vl-gguf/Qwen3VL-8B-Instruct-Q4_K_M.gguf          (--llm)
+#   qwen3vl-gguf/mmproj-Qwen3VL-8B-Instruct-F16.gguf      (--llm_vision, reference images)
+#   vae/comfy/qwen_image_2.1_vae_bf16.safetensors         (--vae)
+#   chatrlabs-omni/chatrlabs-omni-turbo-4step-fp32.safetensors  (turbo4 LoRA)
+#   chatrlabs-lora/chatrlabs-omni-turbo-8step-fp32.safetensors (turbo8 LoRA)
+# default binary: <repo>/.bench-qwen-image/sd-dist/sd-cli, else a bare `sd-cli`
+
+export SYNTHMEDIA_QWEN_UNCENSORED_DIR=/path/to/models-uncensored
+export SYNTHMEDIA_QWEN_UNCENSORED_DIFFUSION_MODEL=/path/to/model.gguf   # optional
+export SYNTHMEDIA_QWEN_UNCENSORED_LLM=/path/to/encoder.gguf            # optional
+export SYNTHMEDIA_QWEN_UNCENSORED_VAE=/path/to/vae.safetensors         # optional
+export SYNTHMEDIA_QWEN_UNCENSORED_VISION=/path/to/mmproj.gguf          # optional (needed for a reference image)
+export SYNTHMEDIA_QWEN_UNCENSORED_LORA4_DIR=/path/to/chatrlabs-omni    # optional
+export SYNTHMEDIA_QWEN_UNCENSORED_LORA8_DIR=/path/to/chatrlabs-lora    # optional
+export SYNTHMEDIA_SDCLI_BIN=/path/to/sd-cli                            # shared with local-qwen-image
+
+# generate (explicit backend id; the fast local path):
+#   synthmedia_generate backend=local-qwen-image-uncensored-turbo4 \
+#     model=qwen-image-2.1-uncensored-turbo4 modality=image \
+#     prompt="a red apple on a wooden table" size=512x512
+```
+
+Per-call overrides additionally accept `options.scheduler`. The workbench
+(`GET /synthmedia/api/workbench`) lists the three backends with their model
+notes and the `512x512` / `1024x1024` size chips, and `POST
+/synthmedia/api/generate` accepts them like any other image backend — the new
+backends appear after a **DSH restart plus a hard browser refresh**.
 
 ### Offline H3 runtime support matrix (OS / GPU)
 
@@ -608,6 +742,28 @@ Probes: `os.cpus/totalmem/arch/platform`、目标目录 `fs.statfs`、darwin
   profile 的默认权重路径）与 pinned 的 `sd-cli.macos-arm64.zip` 二进制资产
   （release master-1248-c48ce01）。这三个权重条目带实测 `sha256`：下载完成后
   自动校验，**校验不符绝不改名晋级**（字节留在 .part，删除后重试或换镜像）。
+
+- 清单同时附带 **Sakura MiniMax-H3 Uncensored GGUF** 可选内置社区模型条目
+  （`sakura-h3.*`，共 10 个文件，全部带 HF LFS 字节数与 `sha256`）：
+  - 文本编码器（去审查/abliterated Qwen3-VL-32B-Instruct 前 50 层）来自
+    https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF ：
+    `sakura-h3.textenc-uncensored-{q4km,q5km,q6k,q8}.gguf`，四档任选其一，
+    通过 `sd-cli --llm` 传入；
+  - 配套的剪枝 FL2VA 去噪器（`sakura-h3.fl2va-{q4km,q5km,q6k,q8}.gguf`，
+    `--diffusion-model`，与所选编码器档位配对任选其一）以及
+    `sakura-h3.video-vae.safetensors`（`--vae`）、
+    `sakura-h3.audio-vae.safetensors`（`--audio-vae`）来自姊妹仓库
+    https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF 。
+  - 对应内置 profile `local-h3-sakura`（`sd-cli-video` 协议，本地进程适配器，
+    默认 Q4_K_M 组合，四个量化档都作为可选模型 id 出现在能力/工作台清单中）：
+    `sakura-minimax-h3-uncensored-q4km` / `-q5km` / `-q6k` / `-q8`。
+    运行命令为 `sd-cli -M vid_gen`（`--cfg-scale 1.0 --steps 8 --rng cpu
+    --diffusion-fa`，输出 MP4；需要 `ffmpeg` 在 PATH 或 H3_FFMPEG 指定）。
+    权重默认路径是 `<dataDir>/downloads/sakura-h3.*.bin`，可通过
+    `backends['local-h3-sakura'].sdcli` 覆盖；该路径尚未做真实端到端生成验证
+    （`liveVerified: false`，仅单测 mock 进程覆盖）。
+- 旧版 `downloads.json` 加载时会**保留已有条目并追加新增的内置条目**（同 id
+  不覆盖），因此升级后 `sakura-h3.*` 等新内置条目会自动出现在下载清单中。
 - 断点续传：字节先落 `<id>.bin.part`；重启任务时若存在合法 .part 则发
   `Range: bytes=<size>-` 续传（服务器不支持 Range 时自动从头）；完成后原子
   rename 为 `<id>.bin`；取消/失败保留 .part。HF/ModelScope 的 resolve URL 均
@@ -655,10 +811,15 @@ Probes: `os.cpus/totalmem/arch/platform`、目标目录 `fs.statfs`、darwin
 | `SYNTHMEDIA_LOCAL_H3_BASE_URL` | videogen base URL (default `http://127.0.0.1:8791`) |
 | `SYNTHMEDIA_LOCAL_H3_SIDECAR_BASE_URL` | videos-API sidecar URL (default `http://127.0.0.1:8000`) |
 | `SYNTHMEDIA_LOCAL_H3_SIDECAR_MODEL` | model id exposed by the sidecar |
-| `SYNTHMEDIA_SDCLI_BIN` | sd-cli binary path or bare command name (default: `sd-cli` via PATH) |
-| `SYNTHMEDIA_SDCLI_DIFFUSION_MODEL` / `_LLM` / `_VAE` | weight path overrides for the local Qwen Image profile (defaults: `<dataDir>/downloads/qwen-image.*.bin`, the download-manifest targets) |
+| `SYNTHMEDIA_SDCLI_BIN` | sd-cli binary path or bare command name. Resolution: this variable → `<repo>/.bench-qwen-image/sd-dist/sd-cli` when that file exists → a bare `sd-cli` via PATH |
+| `SYNTHMEDIA_SDCLI_DIFFUSION_MODEL` / `_LLM` / `_VAE` | weight path overrides for the local Qwen Image profile. Resolution per file: this variable → `<dataDir>/downloads/qwen-image.*.bin` when that file exists (the download-manifest targets) → the matching file under `<repo>/.bench-qwen-image/models/` when it exists → the previous `<dataDir>/downloads/...` default (missing weights still fail with `E_OFFLINE_UNAVAILABLE`) |
 | `SYNTHMEDIA_SDCLI_SPOOL_DIR` | spool root for sd-cli runs (default `<dataDir>/sd-cli`) |
 | `SYNTHMEDIA_SDCLI_OFFLOAD_TO_CPU` | `1` → pass `--offload-to-cpu` (default off — measured pessimisation on Apple Silicon unified memory) |
+| `SYNTHMEDIA_QWEN_UNCENSORED_DIR` | weight root of the local Qwen-Image-2.1 Uncensored set (default `<repo>/.bench-qwen-image/models-uncensored`) |
+| `SYNTHMEDIA_QWEN_UNCENSORED_DIFFUSION_MODEL` / `_LLM` / `_VAE` | per-file weight overrides for the three uncensored profiles (dedicated names — they never move the `local-qwen-image` weights) |
+| `SYNTHMEDIA_QWEN_UNCENSORED_VISION` | dedicated Qwen3-VL vision projector (mmproj) override for the uncensored profiles, passed as `--llm_vision`; REQUIRED by a reference-image submit there. Takes precedence over `SYNTHMEDIA_SDCLI_VISION`; default `<dir>/qwen3vl-gguf/mmproj-Qwen3VL-8B-Instruct-F16.gguf`, used only when that file exists |
+| `SYNTHMEDIA_SDCLI_VISION` | generic fallback for the same uncensored-profile mmproj when `SYNTHMEDIA_QWEN_UNCENSORED_VISION` is unset (it does not affect `local-qwen-image`, which has no `sdcli.visionModel`) |
+| `SYNTHMEDIA_QWEN_UNCENSORED_LORA4_DIR` / `_LORA8_DIR` | LoRA directories of the 4-step / 8-step Turbo profiles (defaults `<dir>/chatrlabs-omni` and `<dir>/chatrlabs-lora`) |
 | `SYNTHMEDIA_SIDECAR_SYNC` | `1` → use synchronous `/v1/videos/sync` |
 | `SYNTHMEDIA_OUTPUT_DIR` | artifact root (default `synthmedia-output`, git-ignored) |
 | `SYNTHMEDIA_ZGCI_LEDGER` / `SYNTHMEDIA_ZGCI_OUT_DIR` | validation-script ledger and artifact paths (defaults under the output root; used to test the guard with throwaway fixtures) |
@@ -850,6 +1011,353 @@ conversation, never to unrelated sessions.
    another conversation's `/synthmedia jobs` does not list it at all.
 7. HMR/reload: reload the Web GUI with the plugin active — the tab registers
    once (no duplicate-id error), and closing the tab stops the polling.
+
+## Workbench（工作台）
+
+A direct GUI submit path: pick an image or video model, type a prompt, press
+「生成」and watch the job to its artifacts — **no agent round-trip**. The
+workbench is a `conversation.view` tab (id `synthmedia-workbench`, order 19,
+right next to「媒体服务」order 18, zh/en labels through the `synthmedia`
+locale namespace), registered by the same client module as the settings card
+and the media tab.
+
+### Form fields
+
+| Field | Notes |
+|---|---|
+| Modality | 图像 / 视频 toggle; the backend and model lists are filtered by it |
+| Backend / provider | every configured profile that serves the modality, ranked profiles first; shows online / protocol-verified / live-verified / real-submit badges, priority rank, effective-default and ecosystem |
+| Model | the models of that backend for the modality, with the capability notes |
+| Prompt | required; trimmed, ≤ 8000 chars |
+| Negative prompt | optional, ≤ 4000 chars |
+| Size / resolution | free text (`1280x720`, `720p`, `2K`, `832*480`); the model's declared sizes are offered as one-click chips |
+| Duration (video) | number bounded by the model's `min/maxDurationSeconds`, plus chips for models that only accept discrete `durations` |
+| Seed | optional integer `0 … 2147483647` |
+| Output directory | optional; the configured default (`defaultOutputDir`, i.e. `resolve(config.outputDir)`) is shown as the placeholder, **leaving it empty submits to the default directory** |
+| Reference images | optional, JPEG / PNG / WebP, only rendered for models whose capability declares `supportsReferenceImages`; otherwise the form shows「该模型不支持参考图」and plain text-to-image / text-to-video still works |
+
+Submitting posts to the generate route; the returned job id is polled (2.5 s)
+over the SAME token-gated jobs endpoint the「生成任务」panel uses, so the
+workbench never writes a `command/run` + `command/done` pair into the session
+log while polling. Terminal jobs render their artifacts inline (`<img>` /
+`<video>` through `?disposition=inline`) next to a download link that keeps the
+route's default `attachment` semantics.「取消任务」uses the existing
+session-scoped `/synthmedia cancel <jobId>` command (one click, one session
+event, as before). Prompt and parameters are kept in `localStorage`
+(`dsh-synthmedia:workbench-draft`) so they survive a tab switch or reload.
+
+### Output directory (optional, additive)
+
+`outputDir` moves ONE job's artifacts without touching the plugin
+configuration:
+
+- **Unset / empty ⇒ the configured default.** The layout stays
+  `<defaultOutputDir>/<jobId>/job.json` + `result.<ext>`, `job.json` carries no
+  `outputDir` field, no index pointer is written — byte-for-byte the previous
+  behavior.
+- **Absolute path** is used as-is; a **relative path** resolves against
+  `process.cwd()` (exactly the semantics the configured `outputDir` always
+  had); a leading `~/` expands to the home directory. The resolved ABSOLUTE
+  base is persisted as `JobRecord.outputDir` and the artifacts land in
+  `<resolvedOutputDir>/<jobId>/`.
+- Validation: string only, trimmed, ≤ 1024 chars, no NUL / control
+  characters; a directory that cannot be created fails the submit with the
+  structured `E_OUTPUT_DIR` (400). The client shows the default directory as
+  the placeholder and sends `outputDir` only when the user typed something.
+- Lookup: a job outside the default root is found through a small pointer
+  `<defaultOutputDir>/.job-index/<jobId>.json` (`{ id, baseDir }`).
+  `JobManager.get()` / `list()` merge the default-root jobs with the indexed
+  ones; **every pointer is re-validated** against the `job.json` it names
+  (`id` must match) and a missing / malformed / relative / mismatched pointer
+  is skipped, never trusted and never fatal. The artifact route
+  (`GET /synthmedia/api/artifact/<jobId>/<file>`) resolves the job directory
+  through the same verified path and fences the file inside
+  `<jobBase>/<jobId>/` (strict id/file patterns, realpath containment, so a
+  symlink escape, a traversal, a forged job id or a tampered pointer is a 404
+  that leaks no path). `?disposition=inline`, the attachment download and
+  `/synthmedia reveal <jobId>` keep working for custom-directory jobs.
+
+### The workbench APIs
+
+```
+GET  /synthmedia/api/workbench?token=<page token>&session=<session id>
+→ 200 { modalities:["image","video"],
+        backends:[{ id, protocol, modalities, online, protocolVerified, liveVerified,
+                    realSubmitAllowed, priority?, effectiveDefault?, ecosystem?,
+                    supported?, ecosystemReason?,
+                    models:[{ id, modality, sizes?, ratios?, durations?,
+                              minDurationSeconds?, maxDurationSeconds?, formats?, notes?,
+                              supportsReferenceImages?, maxReferenceImages? }] }],
+        defaults:{ image:{backend,model}, video:{backend,model} },
+        defaultOutputDir,                     # resolve(config.outputDir)
+        limits:{ maxPromptChars, maxNegativePromptChars, maxBodyBytes,
+                 maxFrameDataUriChars, maxImageDataUriChars,
+                 maxReferenceImageDataUriChars, maxReferenceImages, maxTotalImages,
+                 maxOutputDirChars, maxDurationSeconds, maxSeed },
+        artifactBase? }
+
+POST /synthmedia/api/generate?token=<page token>&session=<session id>
+     { backend, model, modality:"image"|"video", prompt,
+       negativePrompt?, size?, durationSeconds?, seed?,
+       firstFrame?, lastFrame?,          # inline data URIs only, video only
+       referenceImages?,                 # ≤ 4 inline data URIs, magic-byte checked
+       outputDir? }                      # optional; empty ⇒ default directory
+→ 201 { job:{ id, backend, model, modality, status, progress, createdAt, owner, promptPreview, outputDir? } }
+→ 400 { error:{ code, message } }      # E_JSON / E_BODY / E_BACKEND / E_MODEL / E_MODALITY /
+                                        # E_PROMPT / E_NEGATIVE_PROMPT / E_SIZE / E_DURATION /
+                                        # E_SEED / E_FRAMES / E_REFERENCE_IMAGES / E_OUTPUT_DIR /
+                                        # E_SESSION (+ sanitized start() errors)
+→ 403 { error:{ code:"E_UNAUTHORIZED" } }
+→ 413 { error:{ code:"E_BODY_TOO_LARGE" } }   # body > 16 MiB
+```
+
+The inventory is capability data only: no base URL, no credential env NAME and
+never a credential VALUE (`buildWorkbenchPayload` copies nothing but the fields
+above, and every free-text field goes through `sanitizeText`). Audio and text
+backends/models are dropped — the workbench is image/video only. The job is
+started through the SAME `JobManager` as the agent tool, with
+`start(request, { owner: session })`, so a workbench job is owned by the
+submitting session and appears in that session's「生成任务」panel and in
+`/synthmedia jobs` (session-tree scoped) exactly like a tool-started job.
+
+### 清理产物（cleanup, additive）— 默认清空全部历史（含其它会话）
+
+「清理产物」is the third workbench route. In the workbench UI the default is
+**全部历史（含其它会话）**: it clears **every visible historical job** — not
+just the calling session's — because the user asked that anything worth
+keeping be saved by hand first and that clearing removes the whole history.
+The artifact files, the job record (`job.json`), the emptied job directory,
+the `.job-index` pointer and any backend spool copy (including the sd-cli
+`ref-*.png` reference-image copies) are all removed, so the cleared jobs
+disappear from「生成任务」and from the draft's recent list. **不可撤销**
+(there is no recycle bin / undo).
+
+Three scopes exist (all validated server-side against a whitelist):
+
+- **`all` — 全部历史（含其它会话）** (the UI default): every job under the
+  default output root plus every custom-output job reachable through a
+  **strictly verified** `.job-index` pointer, regardless of owner/session.
+  No owner/ancestors filter is applied.
+- **`session` — 本会话**: only jobs visible to the calling session tree
+  (`owner === session` or `session` among the owner's `ancestors`); another
+  session's job is neither touched nor named.
+- **`job` — 当前任务**: exactly one job id (strict UUID) visible to the calling
+  session; the scope button is disabled in the UI when no current job exists.
+
+```
+POST /synthmedia/api/cleanup?token=<page token>&session=<session id>
+     { scope:"job"|"session"|"all",     # whitelist; anything else is E_SCOPE
+       jobId?,                           # strict UUID, REQUIRED when scope is "job" (E_JOB_ID)
+       deleteRecords?,                   # omit/false = keep the record; true = delete job.json
+                                         # (+ the emptied job dir, .job-index pointer and spool)
+       dryRun?,                          # plan only: nothing is written
+       confirm? }                        # a real deletion REQUIRES confirm:true (400 E_CONFIRM)
+→ 200 { dryRun,
+        jobs:[{ id, backend, model, status, dir, files, bytes, recordsDeleted? }],
+        skipped:[{ id, reason }],
+        totalFiles, totalBytes }
+→ 400 { error:{ code, message } }   # E_JSON / E_BODY / E_SCOPE / E_JOB_ID / E_SESSION / E_CONFIRM
+→ 403 { error:{ code:"E_UNAUTHORIZED" } }
+→ 413 { error:{ code:"E_BODY_TOO_LARGE" } }   # body > 64 KiB
+```
+
+Semantics (`JobManager.clearArtifacts({ session?, all?, ids?, deleteRecords?, dryRun? })`):
+
+- **Scope.** With `scope:"all"` (or `all:true`) there is **no owner/ancestors
+  filter**: default-root job directories whose name is a strict UUID and whose
+  `job.json` agrees with it are enumerated, plus custom-directory jobs through
+  `.job-index` pointers. Every pointer is re-verified (UUID id, absolute
+  `baseDir`, `<base>/<id>/job.json` with matching `id`, base/record agreement);
+  a broken or tampered pointer is reported as `skipped`
+  (`index-invalid` / `index-unverified` / `index-bad-id` /
+  `index-base-mismatch`) and is never fatal, never deletes anything.
+  `scope:"session"` keeps the session-tree filter (a job is in scope when
+  `owner === session` or `session` is among the owner's `ancestors`; another
+  session's job is neither touched nor named, an explicitly requested
+  invisible id is `skipped: not-found` so existence is never confirmed), and
+  `scope:"job"` narrows to exactly that id.
+- **Confirm + dry run.** `dryRun:true` returns the plan and writes NOTHING (no
+  unlink, no `job.json` rewrite, no spool purge). A real deletion without
+  `confirm:true` is refused with `E_CONFIRM` before the JobManager is reached.
+- **`deleteRecords:true` — 清空历史 (the UI default)**: every regular file in
+  the job directory (artifacts AND `job.json`) is deleted, an emptied job
+  directory is `rmdir`ed and its `.job-index/<jobId>.json` pointer is removed.
+  The record is only reported as `recordsDeleted:true` when `job.json` was
+  actually unlinked (a failed unlink is `delete-failed: job.json`, the pointer
+  stays, and the UI keeps the job). **The base directory itself is never
+  deleted** (only `<base>/<jobId>/`).
+- **`deleteRecords:false` / omitted — 仅删产物、保留记录**: every regular file
+  in the job directory except `job.json` is deleted, then `job.json` is
+  rewritten with `artifacts: []`, a new `artifactsClearedAt` (ISO) and a fresh
+  `updatedAt` — status, owner, timings and `remoteId` are preserved, so the job
+  stays in the list with no preview/download links. (The HTTP API defaults an
+  omitted flag to false; the workbench UI always sends `true` unless the user
+  opts out.)
+- **Fences (unchanged in every scope, `all` included).** The job directory must be exactly `<base>/<jobId>`, where `base`
+  is the default output root or the `outputDir` **the record itself names** — a
+  pointer that disagrees with the record is `index-base-mismatch`. The real
+  path must be exactly `<real base>/<jobId>` (a symlinked job directory is
+  `fence-refused`). Inside the directory only regular files that sit directly
+  in it are deleted (`lstat().isFile()`): a symlink is never followed and a
+  subdirectory is never descended into — both are reported as
+  `entry-not-a-regular-file: <name>`. The base directory itself is never
+  deleted (only `<base>/<jobId>/`). In `session` / `job` scope a broken or
+  tampered pointer is reported as `skipped` only when the caller named that
+  id and ignored otherwise (an unverifiable pointer can never disclose another
+  session's job id); in `all` scope every unusable pointer is reported as
+  skipped.
+- **Running / queued jobs are skipped** (`reason: "running"`) — a live job is
+  never touched.
+- **Spool copies go too.** A backend that keeps something outside the job
+  directory implements the optional `GenerationBackend.purge(remoteId)`; when
+  the record carries a `remoteId`, cleanup calls it (best-effort: a failure is
+  `spool-purge-failed` and never fails the cleanup). `sd-cli-image` and
+  `sd-cli-video` implement it — the whole `<spoolRoot>/sdcli-<uuid>` directory
+  (rendered output, the **prompt-bearing** `sd-cli.log`, `state.json`, and the
+  `ref-*.png` reference-image copies) is removed, fenced by the exact
+  `sdcli-<uuid>` pattern, a non-symlink directory check and realpath
+  containment inside the spool root. Every other protocol keeps nothing on
+  disk and therefore needs no purge.
+
+UI flow: the workbench toolbar has a「清理产物」button. Clicking it requests a
+**dry-run plan** for the default「全部历史（含其它会话）」scope and opens a
+confirm panel showing the irreversible warning
+「此操作不可撤销；需要保留的产物请先下载保存。」,「N 个任务 / M 个文件 / 约
+X MB」plus「将删除 N 条任务记录（含 job.json 与索引指针）」, a three-way scope
+switch（全部历史（含其它会话） / 本会话 / 当前任务, default 全部历史;
+当前任务 is disabled when no job is selected）, an **opt-out** checkbox
+「保留任务记录（只删产物文件）」(unchecked by default ⇒ clears history;
+checking it re-plans with `deleteRecords:false` and shows「仅删除产物文件，任务
+记录会保留」) and「确认清理（N 个任务）」/「取消」. An empty plan is shown
+explicitly as「没有可清理的任务。」and keeps confirm disabled. Every
+scope/checkbox change re-plans through a fresh dry run. Confirming posts
+`confirm:true`, shows「已清理 M 个文件，共 X MB」plus「已删除 N 条任务记录」
+when records went and any skipped reasons; every cleared job id is removed
+from the draft's `recent` list, and when the selected record was deleted the
+job panel is cleared instead of showing「任务未出现在本会话的任务列表里」.
+「生成任务」(JobsPanel) re-reads the job list whenever it becomes visible and on
+its visible poll, so deleted records are no longer listed (kept records with
+`artifacts:[]` still are, with no preview/download links). Other HTTP errors
+render as `[E_CODE] message`.
+
+If the cleanup route is unavailable — the running host has not loaded the new
+route yet (HTTP 404) or the page token is stale after a host restart
+(401/403), or the POST fails at the network level — the workbench renders the
+explicit hint「清理接口不可用：宿主尚未加载新路由，请重启 DSH 宿主并硬刷新浏览器
+后重试」instead of a bare `http 404`; the panel is not opened, nothing hangs,
+and the next click retries. **Restart DSH and hard-refresh the browser** after
+updating the plugin so the route and the page token both come from the new
+host.
+
+`node scripts/cleanup-dry-run.mjs [sessionId] [outputDir] [deleteRecords] [scope]`
+prints the same plan from the CLI — it is dry-run by construction (`dryRun:
+true` is hard-coded and there is no flag to make it delete). Pass `true` as the
+fourth argument to preview the history-clearing plan (artifacts + `job.json`
++ index pointer); pass `all` as the fifth argument to preview the
+whole-history scope (default `session`).
+
+**Cleanup debug log.** Every `POST /synthmedia/api/cleanup` request appends one
+sanitized line to the repo-root `cleanup-debug.log` (absolute path derived from
+the module location via `import.meta.url`, not a hard-coded home directory):
+time, session, scope, jobId, dryRun, confirm, deleteRecords, result
+job/file/byte/skipped counts, skipped `id:reason` pairs and the error code
+(including `E_UNAUTHORIZED` / `E_SESSION` / `E_CONFIRM` / `E_JSON` etc.).
+It never records prompt text, artifact contents or credential material, and a
+logging failure never affects the response. A dry-run plan followed by no
+confirm leaves `dryRun=true confirm=false` lines and no deletion line, which
+distinguishes「只点了第一个按钮」from a failed confirmed POST.
+
+### Security
+
+All three workbench routes are gated by the same per-activation random token as
+`GET /synthmedia/api/jobs` — the host injects it into the served page through
+the `webserver/index-inject` seat (`globalThis.__SYNTHMEDIA_JOBS_TOKEN__`) and
+the shared `tokenMatches` helper compares it with `timingSafeEqual` (query
+`token=` or the `x-synthmedia-token` header). A `session` query parameter is
+required on both routes. The submit body is strictly validated before anything
+reaches the JobManager (non-empty prompt, modality whitelist, numeric ranges,
+size token pattern, 16 MiB body cap enforced both by `content-length` and while
+streaming), and every failure answer is a sanitized structured JSON error.
+`firstFrame` / `lastFrame` accept an INLINE `data:image/jpeg|png|webp;base64,…`
+only — a filesystem path is rejected, the workbench never reads the server's
+disk. `realSubmitAllowed:false` profiles stay readable but the form disables
+submit for them.
+
+### Reference images (additive)
+
+`referenceImages: string[]` lets a model use up to 4 reference pictures
+(`role: 'reference_image'` — subject/style guidance; prompt and size still
+drive the output, unlike `firstFrame` / `lastFrame`, whose semantics are
+unchanged). Server-side validation:
+
+- inline `data:image/jpeg|png|webp;base64,…` ONLY (a filesystem path or a
+  remote URL is refused), ≤ 2.5 MiB of data-URI text per image, ≤ 4 reference
+  images and ≤ 6 images in total per request (frames + references);
+- **magic bytes are checked on the DECODED payload**, so a declared MIME can
+  never be faked (`data:image/png;…` carrying JPEG bytes is `E_REFERENCE_IMAGES`);
+- the body cap was raised from 1 MiB to **16 MiB** for inline images;
+- the selected model must DECLARE the capability: an undeclared model /
+  backend is refused with `E_REFERENCE_IMAGES` before a job (and its
+  directory) exists and before any network I/O — **a reference image is never
+  silently dropped**.
+
+Wire mapping (protocol adapters, never provider branches):
+
+| Protocol | Reference images |
+|---|---|
+| `volcengine-ark-compatible` (video, Seedance 2.x) | appended to the `content` array as `{type:'image_url', image_url:{url}, role:'reference_image'}`; text content, `resolution`/`ratio`/`duration`/`seed` unchanged |
+| `volcengine-ark-compatible` (image, Seedream 5.0) | the request body gains `image` — a data URI string for one image, an array for several; prompt / size / `response_format` unchanged |
+| `minimax-video-compatible` (MiniMax-H3 family) | `image_url` entries with `role:'reference_image'` in the documented `content` array; the existing "image present ⇒ omit `ratio`" rule is kept |
+| `sd-cli-image` (local Qwen-Image-2.1 Uncensored, **one** image) | the data URI is decoded, magic-byte re-checked and written into the run's spool directory as `ref-<index>.<ext>`; argv gains `--ref-image <file> --llm_vision <mmproj>` right before `-o`. `first_frame` / `last_frame` are refused with `E_REQUEST`; a profile without `sdcli.visionModel` refuses a reference submit with `E_OFFLINE_UNAVAILABLE`. Locally verified (see the uncensored section) |
+| every other protocol (openai-images / dashscope / google / sd-cli-video / task-api / chat / audio) | refuses with `E_REFERENCE_IMAGES` before any network I/O or process spawn |
+
+Capability declarations (`ModelCapabilitySpec.referenceImages` /
+`maxReferenceImages`) exist ONLY for `doubao-seedance-2.0`,
+`-2.0-fast`, `-2.0-mini`, `-2.5`, `doubao-seedream-5.0-flash`,
+`-5.0-pro`, the official `MiniMax-H3` / `-Highspeed` / `-Lite` / `-Max` and the
+three local `qwen-image-2.1-uncensored*` models (the last with
+`maxReferenceImages: 1`). The per-model COUNT limit (4) for the cloud models is
+a conservative plugin-side cap, **not a provider-quoted maximum**. The official
+`qwen-image` profile stays text-to-image only (this checkout carries no
+Qwen2.5-VL vision projector and the reference path is unverified for it).
+
+> **Honest status:** the reference-image WIRE SHAPES above follow the
+> documented create surfaces, but they have **NOT been exercised against a
+> real paid endpoint** in this round (all verification is mock/localhost).
+> Treat a first live reference-image generation as a verification step, and
+> check the provider's current reference-image count limit before relying on
+> more than one image.
+
+### Current limits
+
+- Image and video only (audio/text remain agent-tool surfaces).
+- Frames and reference images are inline data URIs capped by the 16 MiB body
+  limit (no file upload, no server-side file read).
+- Reference images are declared for the Ark Seedance 2.x / Seedream 5.0 and
+  MiniMax-H3 tiers (wire shape documented-but-not-live-verified, see above) and
+  for the three local `qwen-image-2.1-uncensored*` models (locally verified,
+  **one** image). Reference images live in memory only — they are deliberately
+  NOT persisted in the `localStorage` draft, so a reload requires re-picking
+  them (the draft stores text parameters and `outputDir` only).
+- A custom `outputDir` job is discovered through `.job-index` pointers under
+  the default root: if that directory is deleted or the pointer is lost, the
+  job disappears from `get()` / `list()` (its files stay on disk).
+- 清理产物 covers the job directory and (through `purge`) the sd-cli spool only;
+  a backend that stores bytes anywhere else would need its own `purge`
+  implementation. The cleanup plan counts files inside the job directory — the
+  spool size is not added to `totalFiles` / `totalBytes`.
+- Progress polling reads the session's job list (`limit=50`), so a workbench job
+  older than the newest 50 jobs of that session shows「任务未出现在本会话的
+  任务列表里」instead of its status.
+- The workbench does not estimate cost; the model badge and the caption only
+  remind that real submissions are billed.
+- **The new routes (workbench inventory, submit AND 清理产物) and the new tab
+  need a DSH host restart plus a hard browser refresh.** Until then the running
+  host serves neither route, the page has no token for them, and the tab renders
+  an explicit「工作台接口不可用」notice (no blank pane, no thrown error). A
+  cleanup POST against such a host (404/401/403 or a fetch failure) renders
+  the dedicated「清理接口不可用：宿主尚未加载新路由，请重启 DSH 宿主并硬刷新浏览器
+  后重试」hint instead of `http 404`.
 
 ## Tools
 

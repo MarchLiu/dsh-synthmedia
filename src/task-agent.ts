@@ -85,6 +85,33 @@ export async function fenceJobDir(outputRoot: string, jobId: string): Promise<st
 }
 
 /**
+ * Fenced absolute path of one artifact INSIDE one already-resolved job
+ * directory (`<jobBase>/<jobId>`). This is the custom-output-directory fence:
+ * the file name is validated against the strict pattern (no `..`, no
+ * separator, no absolute injection) and the REAL path (symlinks resolved)
+ * must stay inside the REAL job directory — a symlink planted in the job
+ * directory pointing anywhere else is refused. Returns undefined for any
+ * violation and never throws on user input.
+ */
+export async function fenceArtifactInJobDir(jobDir: string, fileName: string): Promise<string | undefined> {
+  if (typeof jobDir !== 'string' || jobDir === '') return undefined;
+  if (!FILE_RE.test(fileName) || fileName.includes('..')) return undefined;
+  const dir = resolve(jobDir);
+  const candidate = resolve(dir, fileName);
+  if (candidate !== join(dir, fileName)) return undefined;
+  if (!candidate.startsWith(dir + sep)) return undefined;
+  try {
+    const realDir = await realpath(dir);
+    const realPath = await realpath(candidate);
+    if (!realPath.startsWith(realDir + sep)) return undefined;
+    const st = await lstat(realPath);
+    return st.isFile() ? realPath : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Pure planner for the "open containing folder" action. Platform dispatch
  * only; no shell string is ever built (spawn without `shell`, argv array).
  * Only artifact paths that passed {@link fenceArtifactPath} reach this.
@@ -147,6 +174,14 @@ export function artifactContentType(fileName: string): string {
 export interface ArtifactRouteDeps {
   /** Absolute output root the fence applies (resolve(config.outputDir)). */
   outputRoot: string;
+  /**
+   * Optional job→directory resolver for jobs submitted with a CUSTOM output
+   * directory. It must return the VERIFIED `<base>/<jobId>` directory (or
+   * undefined); a bad index pointer / mismatched job.json resolves to
+   * undefined and the route answers 404. Absent ⇒ the legacy default-root
+   * fence, byte-for-byte the previous behavior.
+   */
+  resolveJobDir?: (jobId: string) => Promise<string | undefined>;
 }
 
 /**
@@ -180,7 +215,17 @@ export function createArtifactRoute(deps: ArtifactRouteDeps): {
           res.end('not found');
           return;
         }
-        const path = await fenceArtifactPath(deps.outputRoot, m[1]!, m[2]!);
+        let path: string | undefined;
+        if (deps.resolveJobDir) {
+          // Custom output directories: the resolver locates the job, the
+          // job-dir fence keeps the file inside `<base>/<jobId>`.
+          if (ID_RE.test(m[1]!)) {
+            const jobDir = await deps.resolveJobDir(m[1]!);
+            path = jobDir ? await fenceArtifactInJobDir(jobDir, m[2]!) : undefined;
+          }
+        } else {
+          path = await fenceArtifactPath(deps.outputRoot, m[1]!, m[2]!);
+        }
         if (!path) {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('not found');

@@ -53,6 +53,7 @@ import {
   type CredentialResolver,
 } from '../http.js';
 import { modelCapabilitiesFor, preset, PROTOCOL_ARK } from '../presets.js';
+import { assertReferenceImagesSupported, referenceCapabilityFor } from './reference.js';
 
 /**
  * Ark video `resolution` tiers documented for the task API. The API has no
@@ -289,12 +290,30 @@ export function createArkBackend(cfg: BackendConfig, resolve: CredentialResolver
           cfg.id,
         );
       }
+      // Reference images: validated BEFORE any payload is built. An undeclared
+      // model is refused (never silently dropped); first/last frames keep
+      // their existing semantics and are untouched by this guard.
+      const referenceImages = assertReferenceImagesSupported(
+        req,
+        cfg.id,
+        PROTOCOL_ARK,
+        referenceCapabilityFor(req.model, PROTOCOL_ARK),
+      );
 
       if (req.modality === 'video') {
         const payload: Record<string, unknown> = {
           model: req.model,
           content: [{ type: 'text', text: req.prompt }],
         };
+        // Reference images ride the documented multimodal `content` array with
+        // `role: 'reference_image'` (Seedance reference-to-video shape).
+        for (const img of referenceImages) {
+          (payload['content'] as Array<Record<string, unknown>>).push({
+            type: 'image_url',
+            image_url: { url: img.dataUri },
+            role: 'reference_image',
+          });
+        }
         // The video task API has no pixel `size` field: translate (or reject)
         // before the request so a tool-level size can never be silently lost.
         if (typeof req.size === 'string' && req.size.trim().length > 0) {
@@ -325,6 +344,11 @@ export function createArkBackend(cfg: BackendConfig, resolve: CredentialResolver
           watermark: false,
         };
         if (req.size) payload['size'] = req.size.replace('*', 'x');
+        // Seedream reference / image-to-image: the documented `image` field
+        // takes a data URI (single) or an array of them (multiple). Nothing
+        // else about the body changes.
+        if (referenceImages.length === 1) payload['image'] = referenceImages[0]!.dataUri;
+        else if (referenceImages.length > 1) payload['image'] = referenceImages.map((img) => img.dataUri);
         for (const [k, v] of Object.entries(cfg.extraBody ?? {})) payload[k] = v;
         const { status, body } = await httpRequestBytes(cfg.id, `${cfg.baseUrl}${paths.submit}`, {
           method: 'POST', headers: await jsonHeaders(), body: JSON.stringify(payload), signal, timeoutMs: cfg.timeoutMs,

@@ -39,12 +39,40 @@ export interface SdCliProfile {
     readonly steps?: number;
     /** CFG scale (default 2.5 — the Qwen Image verified value). */
     readonly cfgScale?: number;
-    /** Flow shift (default 3 — the Qwen Image verified value). */
+    /**
+     * Flow shift. OPTIONAL: when neither the request nor the profile sets it,
+     * NO `--flow-shift` flag is emitted and sd-cli's own default (`auto`) is
+     * used. Profiles whose verified recipe needs an explicit value (e.g.
+     * `local-qwen-image` with 3) keep it; recipes verified without the flag
+     * (Qwen-Image-2.1 Uncensored: er_sde + simple, official recommendation)
+     * must not get one.
+     */
     readonly flowShift?: number;
     /** Sampler id (default 'euler'). */
     readonly samplingMethod?: string;
+    /**
+     * Denoiser sigma scheduler (`--scheduler`), e.g. `simple`. OPTIONAL: only
+     * emitted when the profile (or `req.options.scheduler`) names one, so
+     * profiles verified without the flag keep sd-cli's default.
+     */
+    readonly scheduler?: string;
     /** Static negative prompt merged when the request omits one. */
     readonly negativePrompt?: string;
+    /**
+     * LoRA directory passed as `--lora-model-dir`. A relative path is resolved
+     * against the diffusion model's directory (the spawn cwd is the per-run
+     * spool directory, so a bare relative path would never resolve).
+     */
+    readonly loraModelDir?: string;
+    /**
+     * LoRA file name inside `loraModelDir`. When set and the prompt does not
+     * already start with `<lora:`, the adapter prefixes
+     * `<lora:<name>:<strength>> ` to the prompt (the sd-cli LoRA tag syntax;
+     * a trailing `.safetensors` / `.gguf` / `.bin` is stripped from the tag).
+     */
+    readonly loraFile?: string;
+    /** LoRA tag strength (default 1.0). */
+    readonly loraStrength?: number;
     /**
      * Pass `--offload-to-cpu`. Default FALSE: measured on Apple Silicon unified
      * memory it is a pessimisation (+24 s and +9.3 GiB RSS on 1024²/20 steps).
@@ -53,8 +81,54 @@ export interface SdCliProfile {
     readonly offloadToCpu?: boolean;
     /** Extra verbatim argv entries appended before `-o` (escape hatch). */
     readonly extraArgs?: readonly string[];
+    /**
+     * Vision projector (mmproj) passed as `--llm_vision`. REQUIRED by the
+     * reference-image path (`--ref-image`) on Qwen-Image-2.1: sd-cli refuses the
+     * run with "missing reference image slots" when no vision weights are
+     * loaded. A configured path that does not exist fails the submit with
+     * `E_OFFLINE_UNAVAILABLE` (never a silent text-to-image run).
+     */
+    readonly visionModel?: string;
+    /**
+     * How a `reference_image` is wired onto argv:
+     * - `'ref'` (default) → `--ref-image <file>` (+ `--llm_vision`): the model's
+     *   own reference/edit conditioning — subject/style follows the image while
+     *   prompt + size still drive the composition. VERIFIED locally.
+     * - `'init'` → `--init-img <file> --strength <n>`: plain img2img (the
+     *   COMPOSITION follows the image). Only for profiles that ask for it.
+     */
+    readonly referenceMode?: 'ref' | 'init';
+    /**
+     * `--strength` used by `referenceMode: 'init'` (sd-cli's own default is
+     * 0.75, which is a NO-OP on the verified turbo recipe — the adapter always
+     * passes an explicit value when an init image is used).
+     */
+    readonly referenceStrength?: number;
+    /** Optional `--img-cfg-scale` (defaults to sd-cli's own = `--cfg-scale`). */
+    readonly imageCfgScale?: number;
     /** Spool directory root for runs (default '<dataDir>/sd-cli'). */
     readonly spoolDir?: string;
+    /** Video mode (sd-cli-video): standalone audio VAE (--audio-vae). */
+    readonly audioVae?: string;
+    /** Video mode: output fps (default 24). */
+    readonly fps?: number;
+    /** Video mode: default frame count when no durationSeconds is given. */
+    readonly videoFrames?: number;
+    /** Video mode: RNG backend (default 'cpu', as the H3 reference command). */
+    readonly rng?: string;
+    /** Video mode: pass --diffusion-fa (flash attention for the diffusion model). */
+    readonly diffusionFa?: boolean;
+    /**
+     * Video mode: per-model weight paths. Each model id picks its own quant
+     * pair (text encoder + denoiser + VAEs); a missing entry falls back to the
+     * profile-level diffusionModel/llm/vae/audioVae fields.
+     */
+    readonly modelFiles?: Readonly<Record<string, {
+        readonly diffusionModel: string;
+        readonly llm?: string;
+        readonly vae?: string;
+        readonly audioVae?: string;
+    }>>;
 }
 export interface BackendConfig {
     readonly id: string;
@@ -169,10 +243,81 @@ export declare const ENV_DOC: {
     readonly sdCliDiffusionModel: "SYNTHMEDIA_SDCLI_DIFFUSION_MODEL";
     readonly sdCliLlm: "SYNTHMEDIA_SDCLI_LLM";
     readonly sdCliVae: "SYNTHMEDIA_SDCLI_VAE";
+    readonly sdCliVision: "SYNTHMEDIA_SDCLI_VISION";
     readonly sdCliSpoolDir: "SYNTHMEDIA_SDCLI_SPOOL_DIR";
     readonly sdCliOffloadToCpu: "SYNTHMEDIA_SDCLI_OFFLOAD_TO_CPU";
+    readonly qwenUncensoredDir: "SYNTHMEDIA_QWEN_UNCENSORED_DIR";
+    readonly qwenUncensoredDiffusionModel: "SYNTHMEDIA_QWEN_UNCENSORED_DIFFUSION_MODEL";
+    readonly qwenUncensoredLlm: "SYNTHMEDIA_QWEN_UNCENSORED_LLM";
+    readonly qwenUncensoredVae: "SYNTHMEDIA_QWEN_UNCENSORED_VAE";
+    readonly qwenUncensoredVision: "SYNTHMEDIA_QWEN_UNCENSORED_VISION";
+    readonly qwenUncensoredLora4Dir: "SYNTHMEDIA_QWEN_UNCENSORED_LORA4_DIR";
+    readonly qwenUncensoredLora8Dir: "SYNTHMEDIA_QWEN_UNCENSORED_LORA8_DIR";
     readonly outputDir: "SYNTHMEDIA_OUTPUT_DIR";
 };
+/**
+ * Default binary + weight paths for the LOCAL Qwen-Image-2.1 Uncensored
+ * (ChatR Labs Omni) set. Everything is an ABSOLUTE path: the sd-cli adapter
+ * spawns with the per-run spool directory as cwd, so the relative paths used
+ * by the bench scripts (cwd = `models-uncensored`) would not resolve.
+ *
+ * Overrides are dedicated environment variables (names only) so they can
+ * never move the existing `local-qwen-image` weights
+ * (`SYNTHMEDIA_SDCLI_DIFFUSION_MODEL` / `_LLM` / `_VAE`).
+ *
+ * Vision projector (mmproj) resolution: the dedicated
+ * `SYNTHMEDIA_QWEN_UNCENSORED_VISION` wins; the generic
+ * `SYNTHMEDIA_SDCLI_VISION` is the fallback; with neither set the default
+ * path under the uncensored set is used only when that file exists. The
+ * generic variable never reaches `local-qwen-image` (that profile carries no
+ * `visionModel`).
+ *
+ * `env` / `root` / `exists` are injectable for tests only; production calls
+ * use `process.env`, `repoRoot()` and `existsSync`.
+ */
+export declare function uncensoredDefaults(opts?: {
+    readonly env?: Record<string, string | undefined>;
+    readonly root?: string;
+    readonly exists?: (path: string) => boolean;
+}): {
+    binary: string;
+    diffusionModel: string;
+    llm: string;
+    vae: string;
+    vision: string | undefined;
+    lora4Dir: string;
+    lora8Dir: string;
+};
+/** Resolved defaults of the built-in `local-qwen-image` profile. */
+export interface LocalQwenDefaults {
+    readonly binary: string;
+    readonly diffusionModel: string;
+    readonly llm: string;
+    readonly vae: string;
+}
+/**
+ * Binary + weight defaults of the built-in `local-qwen-image` profile.
+ *
+ * Resolution order — no download, no network, no cwd dependence for the
+ * bench fallback (`repoRoot()` is derived from this module's own URL):
+ *   1. the documented environment variable — always wins, even for an
+ *      existing file (identical to the previous `process.env[…] ?? default`);
+ *   2. the plugin's own download directory — when the file EXISTS the
+ *      previous default path is kept verbatim;
+ *   3. a file that already sits inside this checkout's bench directory — used
+ *      only when it exists;
+ *   4. the previous default path, so a missing weight still fails at submit
+ *      with `E_OFFLINE_UNAVAILABLE` instead of pointing somewhere random.
+ *
+ * `env` / `root` / `exists` are injectable for tests only; production calls
+ * use `process.env`, `repoRoot()` and `existsSync`.
+ */
+export declare function resolveLocalQwenDefaults(opts: {
+    readonly dataDir: string;
+    readonly env?: Record<string, string | undefined>;
+    readonly root?: string;
+    readonly exists?: (path: string) => boolean;
+}): LocalQwenDefaults;
 /**
  * Normalise a configured protocol id. Accepts the canonical ids plus the
  * legacy spellings used by earlier versions (`ark`, `task-api`,

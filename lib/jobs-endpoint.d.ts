@@ -22,6 +22,14 @@
  * @module
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+/**
+ * Jobs request debug log (repo root `jobs-endpoint-debug.log`), mirroring the
+ * cleanup debug log in `workbench.ts`. The path is derived from this module's
+ * location (lib/ → repo root), never hard-coded to a user home directory.
+ * Only routing facts are written (time, session id, limit, answer kind, job
+ * count, sanitized error text); a logging failure never breaks the endpoint.
+ */
+export declare function jobsDebugLogPath(): string;
 /** Global property name the served page reads the token from. */
 export declare const JOBS_TOKEN_GLOBAL = "__SYNTHMEDIA_JOBS_TOKEN__";
 /** Answer shape of the page command this endpoint mirrors. */
@@ -38,6 +46,12 @@ export interface JobsEndpointDeps {
     /** Answer with this instead of the command when the token is missing. */
     readonly onUnauthorized?: (res: ServerResponse) => void;
 }
+/** Upper bound for a caller-supplied session id (query parameter). */
+export declare const MAX_SESSION_CHARS = 256;
+/** Constant-time comparison that tolerates length mismatch. */
+export declare function tokenMatches(expected: string, given: string | null): boolean;
+/** JSON reply with the no-store / nosniff headers every token route uses. */
+export declare function replyJson(res: ServerResponse, status: number, body: unknown): void;
 /**
  * The `GET /synthmedia/api/jobs` route. Registered by the host half only when
  * `ctx.webServer` exists; absent, the client falls back to the command

@@ -28,6 +28,7 @@ import type { EcosystemGate } from './page/ecosystems.js';
 import { detectToolchain } from './page/toolchain.js';
 import { createArtifactRoute } from './task-agent.js';
 import { createJobsEndpointRoute, jobsTokenInjection } from './jobs-endpoint.js';
+import { createCleanupRoute, createGenerateRoute, createWorkbenchRoute } from './workbench.js';
 import {
   createPageServices,
   runPageCommand,
@@ -251,7 +252,13 @@ export function apply(ctx: SynthMediaContext, config: Record<string, unknown> = 
       if (!webServer || typeof webServer.register !== 'function') return;
       let disposer: (() => void) | undefined;
       try {
-        disposer = webServer.register(createArtifactRoute({ outputRoot: jobsForward.outputRoot() }));
+        disposer = webServer.register(createArtifactRoute({
+          outputRoot: jobsForward.outputRoot(),
+          // Jobs in a CUSTOM output directory are located through the current
+          // JobManager (index pointer + job.json id check); the route then
+          // fences the file inside that job directory.
+          resolveJobDir: (jobId: string) => jobsForward.resolveJobDir(jobId),
+        }));
       } catch { /* route collision or listener not ready: degrade, no download button */ }
       if (disposer) {
         disposers.push(() => { try { disposer?.(); } catch { /* idempotent teardown */ } });
@@ -282,6 +289,52 @@ export function apply(ctx: SynthMediaContext, config: Record<string, unknown> = 
           ),
         }));
         disposers.push(() => { try { offRoute(); } catch { /* idempotent teardown */ } });
+        // --- Token-gated workbench (GUI submit without an agent round-trip) --
+        // Same per-activation token, same timingSafeEqual gate. The inventory
+        // read and the validated submit both go through the CURRENT JobManager
+        // (jobsForward), so a volatile rebuild is observed without re-registering.
+        try {
+          const offWorkbench = webServer.register(createWorkbenchRoute({
+            token: jobsToken,
+            backends: () => listWorkbenchBackends(),
+            defaults: () => capsExtras.modalityDefaults,
+            artifactBase: () => page.downloadBase,
+            defaultOutputDir: () => jobsForward.outputRoot(),
+          }));
+          disposers.push(() => { try { offWorkbench(); } catch { /* idempotent teardown */ } });
+          const offGenerate = webServer.register(createGenerateRoute({
+            token: jobsToken,
+            // The submitting session owns the job, exactly like a tool call
+            // started by that session's agent: it lands in this session's
+            // JobsPanel and in `/synthmedia jobs` (session-tree scoped).
+            start: (request, session) => jobsForward.start(request, { owner: session }),
+            // Reference images: refuse a model that does not declare the
+            // capability BEFORE the job (and its directory) exists.
+            referenceSupport: (backend: string, model: string) => {
+              const entry = jobsForward.listBackends().find((b) => b.id === backend);
+              const spec = entry?.modelCapabilities?.[model] as { referenceImages?: unknown } | undefined;
+              return spec?.referenceImages === true;
+            },
+          }));
+          disposers.push(() => { try { offGenerate(); } catch { /* idempotent teardown */ } });
+          // --- Token-gated cleanup (「清理产物」) ------------------------------
+          // Same per-activation token as the workbench submit. `scope:'job'`
+          // and `scope:'session'` stay scoped to the calling session; the
+          // explicit `scope:'all'`（「全部历史（含其它会话）」）passes `all:true`
+          // and drops the owner filter (the user asked to clear every visible
+          // historical job). Fences / running skips / confirm semantics live
+          // in JobManager.clearArtifacts and the route.
+          const offCleanup = webServer.register(createCleanupRoute({
+            token: jobsToken,
+            clear: (request, session) => jobsForward.clearArtifacts({
+              ...(request.scope === 'all' ? { all: true } : { session }),
+              ...(request.scope === 'job' && request.jobId !== undefined ? { ids: [request.jobId] } : {}),
+              deleteRecords: request.deleteRecords,
+              dryRun: request.dryRun,
+            }),
+          }));
+          disposers.push(() => { try { offCleanup(); } catch { /* idempotent teardown */ } });
+        } catch { /* route collision: the workbench tab degrades to a notice */ }
         // Hand the token to the served page through the structured index seat
         // (authenticated boot payload). Absent seat => the client keeps the
         // command transport as its fallback.
@@ -336,6 +389,8 @@ export function apply(ctx: SynthMediaContext, config: Record<string, unknown> = 
     priority?: Record<string, number>;
     effectiveDefault?: Set<string>;
     ecosystem?: Record<string, EcosystemGate>;
+    /** modality → the backend id the priority routing resolves as default. */
+    modalityDefaults?: Record<string, string>;
     tools?: () => ReturnType<typeof detectToolchain>;
     ancestorsOf?: (agent: unknown) => readonly string[];
   } = {
@@ -349,6 +404,7 @@ export function apply(ctx: SynthMediaContext, config: Record<string, unknown> = 
     const { order } = parseOrder(live['providerOrder']);
     const priority: Record<string, number> = {};
     const effectiveDefault = new Set<string>();
+    const modalityDefaults: Record<string, string> = {};
     let ecosystem: Record<string, EcosystemGate> = {};
     let resolved;
     try {
@@ -366,14 +422,37 @@ export function apply(ctx: SynthMediaContext, config: Record<string, unknown> = 
       for (const b of Object.values(resolved.backends)) for (const m of b.modalities) modalities.add(m);
       for (const m of modalities) {
         const d = resolveDefaultProfile(Object.values(resolved.backends), m, order, (p) => gates[p.id]?.supported === true);
-        if (d) effectiveDefault.add(d.id);
+        if (d) {
+          effectiveDefault.add(d.id);
+          modalityDefaults[m] = d.id;
+        }
       }
     }
     capsExtras.priority = priority;
     capsExtras.effectiveDefault = effectiveDefault;
     capsExtras.ecosystem = ecosystem;
+    capsExtras.modalityDefaults = modalityDefaults;
   };
   refreshCapabilitiesExtras();
+
+  /**
+   * Live backend inventory for the workbench route: `JobManager.listBackends()`
+   * (capability data only) plus the same priority / effective-default /
+   * ecosystem enrichment the capabilities tool applies. Read at REQUEST time,
+   * so a volatile config save is reflected without re-registering the route.
+   */
+  function listWorkbenchBackends() {
+    return jobsForward.listBackends().map((b) => {
+      const prio = capsExtras.priority?.[b.id];
+      const gate = capsExtras.ecosystem?.[b.id];
+      return {
+        ...b,
+        ...(prio !== undefined ? { priority: prio } : {}),
+        ...(capsExtras.effectiveDefault?.has(b.id) ? { effectiveDefault: true } : {}),
+        ...(gate ? { ecosystem: gate.ecosystem, supported: gate.supported, ...(gate.reason ? { ecosystemReason: gate.reason } : {}) } : {}),
+      };
+    });
+  }
 
   for (const definition of buildSynthMediaTools(jobsForward, capsExtras)) {
     ctx.tools?.register(definition);
@@ -455,8 +534,11 @@ export {
 export { createOpenAICompatibleBackend } from './backends/openai-compatible.js';
 export { createSdCliImageBackend, buildSdCliArgv, parseSdCliSize } from './backends/sd-cli-image.js';
 export type { SdCliSpawn } from './backends/sd-cli-image.js';
-export { JobManager } from './jobs.js';
-export type { HostJobRegistry, HostJobHandle, HostJobHooks, HostJobOwner, HostJobSpec } from './jobs.js';
+export { JobManager, JOB_INDEX_DIR } from './jobs.js';
+export type {
+  HostJobRegistry, HostJobHandle, HostJobHooks, HostJobOwner, HostJobSpec,
+  CleanupReport, CleanupJobReport, CleanupSkipped, ClearArtifactsOptions,
+} from './jobs.js';
 export { buildSynthMediaTools } from './tools.js';
 export { SynthError, sanitizeText, sanitizeUnknown, OfflineUnavailableError, maybeOffline } from './errors.js';
 export {
@@ -504,6 +586,18 @@ export type { MediaEcosystem, EcosystemGate } from './page/ecosystems.js';
 export { detectToolchain } from './page/toolchain.js';
 export type { ToolchainProbes, ToolStatus } from './page/toolchain.js';
 export {
-  fenceArtifactPath, fenceJobDir, planReveal, revealArtifact, artifactContentType, createArtifactRoute,
+  fenceArtifactPath, fenceArtifactInJobDir, fenceJobDir, planReveal, revealArtifact, artifactContentType, createArtifactRoute,
 } from './task-agent.js';
 export type { ArtifactRouteDeps } from './task-agent.js';
+export {
+  createWorkbenchRoute, createGenerateRoute, createCleanupRoute, buildWorkbenchPayload, parseGenerateRequest,
+  parseCleanupRequest, MAX_CLEANUP_BODY_BYTES,
+  WORKBENCH_MODALITIES, MAX_PROMPT_CHARS, MAX_NEGATIVE_PROMPT_CHARS, MAX_BODY_BYTES,
+  MAX_FRAME_DATA_URI_CHARS, MAX_IMAGE_DATA_URI_CHARS, MAX_REFERENCE_IMAGE_DATA_URI_CHARS,
+  MAX_REFERENCE_IMAGES, MAX_TOTAL_IMAGES, MAX_OUTPUT_DIR_CHARS, MAX_DURATION_SECONDS, MAX_SEED,
+} from './workbench.js';
+export type {
+  WorkbenchBackend, WorkbenchBackendInput, WorkbenchModel, WorkbenchModality, WorkbenchPayload,
+  WorkbenchRouteDeps, GenerateRouteDeps, GenerateParseResult, StartedJob,
+  CleanupRouteDeps, CleanupRequest, CleanupParseResult, CleanupAnswer,
+} from './workbench.js';

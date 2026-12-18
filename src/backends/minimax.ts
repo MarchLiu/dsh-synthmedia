@@ -57,6 +57,7 @@ import {
 } from '../http.js';
 import { modelCapabilitiesFor, preset, PROTOCOL_MINIMAX_VIDEO } from '../presets.js';
 import { remoteCompletedAtOf } from '../time.js';
+import { assertReferenceImagesSupported, referenceCapabilityFor } from './reference.js';
 
 /** Official MiniMax video `resolution` tiers (note the uppercase P). */
 export const MINIMAX_VIDEO_RESOLUTIONS = ['480P', '768P', '2K'] as const;
@@ -390,6 +391,9 @@ export function createMinimaxBackend(cfg: BackendConfig, resolve: CredentialReso
       if (req.prompt.trim().length === 0) {
         throw new SynthError('E_REQUEST', `backend '${cfg.id}': the MiniMax video protocol requires a non-empty text prompt`, cfg.id);
       }
+      // Reference images are validated BEFORE the payload is built: an
+      // undeclared model is refused with E_REFERENCE_IMAGES (never dropped).
+      assertReferenceImagesSupported(req, cfg.id, PROTOCOL_MINIMAX_VIDEO, referenceCapabilityFor(req.model, PROTOCOL_MINIMAX_VIDEO));
       const { resolution, ratio: sizeRatio } = resolveResolution(req.size, req.model);
       const duration = resolveDuration(req, req.model);
       const ratio = sizeRatio ?? resolveRatio(req);
@@ -399,6 +403,8 @@ export function createMinimaxBackend(cfg: BackendConfig, resolve: CredentialReso
       // the same content array; with images present `ratio` must be omitted —
       // the API derives the output ratio from the first frame (observed on
       // seedance; MiniMax V2 documents the same image-led behavior).
+      // Reference images (`role: 'reference_image'`) ride the SAME content
+      // array as `image_url` entries and keep that image-led ratio omission.
       const frameImages = (req.images ?? []).filter(
         (img): img is FrameImage => typeof img?.dataUri === 'string' && img.dataUri.startsWith('data:image/')
           || (typeof img?.dataUri === 'string' && img.dataUri.startsWith('https://')),

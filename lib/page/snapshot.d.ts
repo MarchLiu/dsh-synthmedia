@@ -86,6 +86,8 @@ export interface PageJobs {
         }>;
         owner?: string;
         ancestors?: readonly string[];
+        /** Resolved absolute base output directory when the job uses a custom one. */
+        outputDir?: string;
     } | undefined>;
     list(filter?: {
         owner?: string;

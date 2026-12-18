@@ -204,6 +204,19 @@ test('page/downloads: manifest defaults carry official H3 urls; schema drops mal
   assert.ok(qwen.every((e) => typeof e.bytes === 'number' && e.bytes > 0), 'Qwen entries carry byte sizes');
   assert.equal(qwen.find((e) => e.id === 'qwen-image.diffusion-q4km.gguf').bytes, 13065746976);
   assert.ok(m.entries.some((e) => e.id === 'sd-cli.macos-arm64.zip' && e.url.includes('master-1248-c48ce01')), 'pinned sd-cli asset present');
+  // Sakura MiniMax-H3 Uncensored (optional built-in community GGUF family):
+  // uncensored text encoder repo + companion denoiser/VAE entries, pinned by
+  // HF LFS byte size and sha256.
+  const sakura = m.entries.filter((e) => e.id.startsWith('sakura-h3.'));
+  assert.equal(sakura.length, 10, 'Sakura text-encoder + denoiser + VAE entries must be present');
+  assert.ok(sakura.every((e) => typeof e.sha256 === 'string' && /^[0-9a-f]{64}$/.test(e.sha256)), 'Sakura entries carry sha256');
+  assert.ok(sakura.every((e) => typeof e.bytes === 'number' && e.bytes > 0), 'Sakura entries carry byte sizes');
+  const enc = sakura.find((e) => e.id === 'sakura-h3.textenc-uncensored-q4km.gguf');
+  assert.equal(enc.bytes, 15084123104);
+  assert.ok(enc.url.startsWith('https://huggingface.co/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/resolve/main/'));
+  const den = sakura.find((e) => e.id === 'sakura-h3.fl2va-q4km.gguf');
+  assert.equal(den.bytes, 12575954688);
+  assert.ok(den.url.startsWith('https://huggingface.co/webmp3/Sakura-MiniMax-H3-GGUF/resolve/main/'));
   assert.ok(m.entries.some((e) => e.url.endsWith('transformer/diffusion_pytorch_model-00001-of-00014.safetensors')));
   const v = validateManifest({
     downloadsDir: '',
@@ -356,6 +369,29 @@ test('page/downloads: sha256 verification — match completes, mismatch keeps .p
   assert.match(doneBad.error, /sha256 mismatch/);
   assert.ok(!existsSync(join(downloadsDir, 'bad1.bin')), 'mismatched bytes are never promoted');
   assert.ok(existsSync(join(downloadsDir, 'bad1.bin.part')), 'mismatched bytes stay as .part');
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('page/downloads: loadManifest keeps operator entries and appends newly shipped built-ins', async () => {
+  const { DownloadManager, defaultManifest } = await importPage('downloads');
+  const dir = await tempDataDir();
+  const manifestPath = join(dir, 'downloads.json');
+  const downloadsDir = join(dir, 'downloads');
+  await writeFile(manifestPath, JSON.stringify({
+    downloadsDir,
+    entries: [
+      { id: 'custom-entry', name: 'mine', url: 'https://files.example/mine.bin' },
+      { id: 'sakura-h3.fl2va-q4km.gguf', name: 'operator edited', url: 'https://mirror.example/custom.gguf' },
+    ],
+  }), 'utf8');
+  const manager = new DownloadManager(defaultManifest(downloadsDir));
+  const loaded = await manager.loadManifest(manifestPath);
+  const ids = loaded.entries.map((e) => e.id);
+  assert.equal(ids[0], 'custom-entry');
+  assert.ok(ids.includes('sakura-h3.textenc-uncensored-q4km.gguf'), 'new shipped entries appear');
+  assert.ok(ids.includes('sakura-h3.fl2va-q5km.gguf'));
+  assert.equal(loaded.entries.find((e) => e.id === 'sakura-h3.fl2va-q4km.gguf').url, 'https://mirror.example/custom.gguf', 'existing ids are never overwritten');
+  assert.equal(new Set(ids).size, ids.length, 'no duplicate ids');
   await rm(dir, { recursive: true, force: true });
 });
 

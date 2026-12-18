@@ -23,6 +23,24 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Jobs request debug log (repo root `jobs-endpoint-debug.log`), mirroring the
+ * cleanup debug log in `workbench.ts`. The path is derived from this module's
+ * location (lib/ → repo root), never hard-coded to a user home directory.
+ * Only routing facts are written (time, session id, limit, answer kind, job
+ * count, sanitized error text); a logging failure never breaks the endpoint.
+ */
+export function jobsDebugLogPath(): string {
+  try {
+    return resolve(dirname(fileURLToPath(import.meta.url)), '..', 'jobs-endpoint-debug.log');
+  } catch {
+    return resolve(process.cwd(), 'jobs-endpoint-debug.log');
+  }
+}
 
 /** Global property name the served page reads the token from. */
 export const JOBS_TOKEN_GLOBAL = '__SYNTHMEDIA_JOBS_TOKEN__';
@@ -44,10 +62,11 @@ export interface JobsEndpointDeps {
 }
 
 const MAX_TOKEN_CHARS = 256;
-const MAX_SESSION_CHARS = 256;
+/** Upper bound for a caller-supplied session id (query parameter). */
+export const MAX_SESSION_CHARS = 256;
 
 /** Constant-time comparison that tolerates length mismatch. */
-function tokenMatches(expected: string, given: string | null): boolean {
+export function tokenMatches(expected: string, given: string | null): boolean {
   if (typeof given !== 'string' || given.length === 0 || given.length > MAX_TOKEN_CHARS) return false;
   if (given.length !== expected.length) return false;
   try {
@@ -57,7 +76,8 @@ function tokenMatches(expected: string, given: string | null): boolean {
   }
 }
 
-function replyJson(res: ServerResponse, status: number, body: unknown): void {
+/** JSON reply with the no-store / nosniff headers every token route uses. */
+export function replyJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
   try {
     res.writeHead(status, {
@@ -109,10 +129,9 @@ export function createJobsEndpointRoute(deps: JobsEndpointDeps): {
         const answer = await deps.run(session, limit);
         // DEBUG: trace panel requests to pinpoint the empty-list bug.
         try {
-          const { appendFileSync } = await import('node:fs');
           const jobsJson = answer.json as { jobs?: unknown[] } | undefined;
           const count = answer.kind === 'success' && jobsJson && Array.isArray(jobsJson.jobs) ? jobsJson.jobs.length : -1;
-          appendFileSync('/Users/mars/jobs/dsh-synthmedia/jobs-endpoint-debug.log',
+          appendFileSync(jobsDebugLogPath(),
             `[${new Date().toISOString()}] session=${session} limit=${limit} kind=${answer.kind} jobs=${count}${answer.kind !== 'success' ? ' text=' + answer.text : ''}\n`);
         } catch { /* debug logging must never break the endpoint */ }
         if (answer.kind !== 'success') {

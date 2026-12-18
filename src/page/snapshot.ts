@@ -182,6 +182,8 @@ export interface PageJobs {
     artifacts: ReadonlyArray<{ path: string }>;
     owner?: string;
     ancestors?: readonly string[];
+    /** Resolved absolute base output directory when the job uses a custom one. */
+    outputDir?: string;
   } | undefined>;
   list(filter?: { owner?: string; session?: string; limit?: number }): Promise<Array<Record<string, unknown>>>;
   cancel(id: string): Promise<Record<string, unknown>>;
@@ -449,7 +451,12 @@ export async function runPageCommand(
     }
     if (!jobVisibleTo(job, caller)) return { kind: 'error', text: '无权操作其它会话的生成任务。' };
     const artifactPath = job.artifacts[0]?.path ?? '';
-    const outputRoot = services.outputRoot();
+    // A job submitted with a custom output directory is fenced to ITS base
+    // directory (the record carries the resolved absolute base); everything
+    // else keeps the configured output root.
+    const outputRoot = typeof job.outputDir === 'string' && job.outputDir !== ''
+      ? job.outputDir
+      : services.outputRoot();
     const { fenceArtifactPath, revealArtifact } = await import('../task-agent.js');
     const fenced = await fenceArtifactPath(outputRoot, jobId, artifactPath.split(/[\\/]/).pop() ?? '');
     if (!fenced) return { kind: 'error', text: '产物路径越界（必须位于 outputDir 内），已拒绝。' };

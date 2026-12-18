@@ -23,6 +23,15 @@
  *   (Seedream 5.0 pro/flash: size tiers, output_format png/jpeg, url|b64_json)
  * - Doubao voice async TTS: https://docs.volcengine.com/docs/doubao-voice/task-sub-mission?lang=zh
  *   (seed-tts-2.0 resource id, audio_params format mp3/pcm/ogg_opus, sample rates)
+ *
+ * Reference images (`referenceImages` / `maxReferenceImages`, additive):
+ * declared ONLY for the Ark Seedance 2.x + Seedream 5.0 tiers and the official
+ * MiniMax-H3 family, whose create surfaces document reference/subject images.
+ * The per-model COUNT limits are a conservative plugin-side cap, not a
+ * provider-quoted maximum, and the reference-image WIRE SHAPE has NOT been
+ * exercised against a real paid endpoint — see the README「参考图」小节. Every
+ * other model is undeclared and therefore refuses reference images before any
+ * network I/O (never a silent drop).
  * @module
  */
 import type { ModelCapabilitySpec, ProtocolKind } from './types.js';
@@ -80,6 +89,13 @@ export declare const PROTOCOL_OPENAI_AUDIO_SPEECH: ProtocolKind;
  * "the argv template was verified end-to-end against the real binary".
  */
 export declare const PROTOCOL_SD_CLI_IMAGE: ProtocolKind;
+/**
+ * Protocol id for the LOCAL stable-diffusion.cpp (`sd-cli`) VIDEO-generation
+ * sidecar (`-M vid_gen`). Like `sd-cli-image` this is a process protocol, not
+ * a wire protocol: the adapter spawns `sd-cli` with a GGUF diffusion model,
+ * text encoder (`--llm`), video/audio VAE and collects the rendered MP4.
+ */
+export declare const PROTOCOL_SD_CLI_VIDEO: ProtocolKind;
 /** All protocol ids this plugin understands. */
 export declare const PROTOCOLS: readonly ProtocolKind[];
 /** Legacy `kind` spellings accepted from configuration (never required). */

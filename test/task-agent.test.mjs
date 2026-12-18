@@ -942,15 +942,26 @@ test('apply(): a child agent generation is listed by the parent session, not by 
     assert.equal(parent.json.downloadBase, 'http://127.0.0.1:3080/synthmedia/api/artifact');
     const foreign = await cmd.handler({ rawInput: ' jobs', agent: { id: 'other-Z' } });
     assert.equal(foreign.json.jobs.length, 0);
-    // Two HTTP faces: the fenced artifact download and the token-gated jobs
-    // read. Both are registered here; the plain-HTTP jobs read is NOT the
-    // unauthenticated list that was removed — it needs the per-page token.
-    assert.equal(routes.length, 2);
+    // Five HTTP faces: the fenced artifact download, the token-gated jobs
+    // read, and the three workbench routes (inventory + validated submit +
+    // cleanup). The plain-HTTP jobs read is NOT the unauthenticated list that
+    // was removed — it needs the per-page token, and so do the workbench
+    // routes.
+    assert.equal(routes.length, 5);
     assert.equal(routes[0].kind, 'prefix');
     assert.equal(routes[0].path, '/synthmedia/api');
     const jobsRoute = routes.find((r) => r.path === '/synthmedia/api/jobs');
     assert.ok(jobsRoute, 'jobs endpoint registered');
     assert.equal(jobsRoute.kind, 'exact');
+    const workbenchRoute = routes.find((r) => r.path === '/synthmedia/api/workbench');
+    const generateRoute = routes.find((r) => r.path === '/synthmedia/api/generate');
+    const cleanupRoute = routes.find((r) => r.path === '/synthmedia/api/cleanup');
+    assert.ok(workbenchRoute, 'workbench inventory endpoint registered');
+    assert.ok(generateRoute, 'workbench submit endpoint registered');
+    assert.ok(cleanupRoute, 'workbench cleanup endpoint registered');
+    assert.equal(workbenchRoute.kind, 'exact');
+    assert.equal(generateRoute.kind, 'exact');
+    assert.equal(cleanupRoute.kind, 'exact');
     const denied = fakeRes();
     await jobsRoute.handler({ method: 'GET', url: '/synthmedia/api/jobs?session=root-A' }, denied);
     assert.equal(denied.statusCode, 403, 'without the page token the endpoint refuses');
@@ -982,6 +993,24 @@ test('apply(): a child agent generation is listed by the parent session, not by 
     const forged = fakeRes();
     await jobsRoute.handler({ method: 'GET', url: `/synthmedia/api/jobs?token=${'0'.repeat(32)}&session=root-A` }, forged);
     assert.equal(forged.statusCode, 403, 'a same-length forged token is rejected');
+
+    // The workbench routes share the SAME injected token and the same gate.
+    const wbDenied = fakeRes();
+    await workbenchRoute.handler({ method: 'GET', url: '/synthmedia/api/workbench?session=root-A' }, wbDenied);
+    assert.equal(wbDenied.statusCode, 403, 'workbench inventory refuses without the page token');
+    const genDenied = fakeRes();
+    await generateRoute.handler({ method: 'POST', url: '/synthmedia/api/generate?session=root-A' }, genDenied);
+    assert.equal(genDenied.statusCode, 403, 'workbench submit refuses without the page token');
+    // The fixture's own backend is TEXT-only, so it must not appear; the
+    // built-in presets that apply() merges in are image/video and do.
+    const wbOk = fakeRes();
+    await workbenchRoute.handler({ method: 'GET', url: `/synthmedia/api/workbench?token=${tokenRow.value}&session=root-A` }, wbOk);
+    assert.equal(wbOk.statusCode, 200);
+    const wbBody = JSON.parse(wbOk.body);
+    assert.ok(!wbBody.backends.some((b) => b.id === 'inline-text'), 'text backends stay out of the workbench');
+    assert.ok(wbBody.backends.every((b) => b.modalities.every((m) => m === 'image' || m === 'video')));
+    assert.deepEqual(wbBody.modalities, ['image', 'video']);
+    assert.equal(wbBody.artifactBase, 'http://127.0.0.1:3080/synthmedia/api/artifact');
   } finally {
     server.close();
     rmSync(out, { recursive: true, force: true });
