@@ -189,6 +189,7 @@ window.__ModuleLoader__.load({
 			'wb.submitted': '已提交任务',
 			'wb.recent': '本会话最近提交',
 			'wb.submitError': '提交失败：',
+			'wb.tokenStale': '页面授权令牌已过期（dsh web 重启后会轮换），正在刷新页面，请刷新后重新提交。',
 			'wb.promptRequired': '请先填写提示词。',
 			'wb.pickModel': '请选择后端与模型。',
 			'wb.noModels': '该模态下没有可用模型（请到配置页启用 Provider/模型）。',
@@ -400,6 +401,7 @@ window.__ModuleLoader__.load({
 			'wb.submitted': 'Submitted job',
 			'wb.recent': 'Recent submissions in this session',
 			'wb.submitError': 'Submit failed: ',
+			'wb.tokenStale': 'Page auth token expired (dsh web rotates it on restart). Reloading the page; please submit again after refresh.',
 			'wb.promptRequired': 'Type a prompt first.',
 			'wb.pickModel': 'Pick a backend and a model.',
 			'wb.noModels': 'No model serves this modality (enable a provider/model on the settings page).',
@@ -1835,6 +1837,24 @@ window.__ModuleLoader__.load({
 			return (v / (1024 * 1024)).toFixed(1) + ' MB';
 		}
 
+		// A dsh-web / plugin restart mints a NEW per-activation page token. A tab
+		// that stayed open keeps the old token, so token-gated workbench calls
+		// answer 403 E_UNAUTHORIZED. Reload once (rate-limited via sessionStorage)
+		// so the page picks up the fresh injected token instead of leaving a
+		// permanent "token required" error on screen.
+		function recoverStaleWorkbenchToken() {
+			try {
+				if (typeof window === 'undefined' || !window.location || typeof window.location.reload !== 'function') return false;
+				const key = '__synthmedia_token_reload_at__';
+				let last = 0;
+				try { last = Number(window.sessionStorage.getItem(key) ?? '0') || 0; } catch { /* no sessionStorage */ }
+				if (Date.now() - last < 5000) return false;
+				try { window.sessionStorage.setItem(key, String(Date.now())); } catch { /* no sessionStorage */ }
+				setTimeout(() => { try { window.location.reload(); } catch { /* ignore */ } }, 800);
+				return true;
+			} catch { return false; }
+		}
+
 		function WorkbenchView(props) {
 			const t = workbenchT(props);
 			const sessionId = typeof props.sessionId === 'string' ? props.sessionId : '';
@@ -1948,7 +1968,15 @@ window.__ModuleLoader__.load({
 						workbenchEndpoint + '&session=' + encodeURIComponent(sessionId),
 						{ cache: 'no-store' },
 					), 12000);
-					if (!res || !res.ok) throw new Error('http ' + (res ? res.status : '?'));
+					if (!res || !res.ok) {
+						if (res && res.status === 403) {
+							setLoadError(t('wb.tokenStale'));
+							recoverStaleWorkbenchToken();
+							setLoading(false);
+							return;
+						}
+						throw new Error('http ' + (res ? res.status : '?'));
+					}
 					const payload = await res.json();
 					setInventory(payload !== null && typeof payload === 'object' ? payload : null);
 					if (payload && typeof payload.artifactBase === 'string' && payload.artifactBase !== '') setArtifactBase(payload.artifactBase);
@@ -2215,7 +2243,13 @@ window.__ModuleLoader__.load({
 					setRecent([started.id, ...recent.filter((x) => x !== started.id)].slice(0, 10));
 					setNote({ ok: true, text: t('wb.submitted') + ' ' + started.id });
 				} catch (e) {
-					setSubmitError(String((e && e.message) ?? e));
+					const msg = String((e && e.message) ?? e);
+					if (msg.includes('[E_UNAUTHORIZED]')) {
+						setSubmitError(t('wb.tokenStale'));
+						recoverStaleWorkbenchToken();
+					} else {
+						setSubmitError(msg);
+					}
 				}
 				setSubmitting(false);
 			};
